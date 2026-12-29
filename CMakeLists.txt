@@ -33,7 +33,7 @@ juce_generate_juce_header(Rastamanchik)
 target_sources(Rastamanchik PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp)
 target_compile_features(Rastamanchik PRIVATE cxx_std_17)
 target_link_libraries(Rastamanchik PRIVATE BinaryData)
-target_compile_definitions(Rastamanchik PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_compile_definitions(Rastamanchik PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(Rastamanchik PRIVATE
   juce::juce_audio_utils juce::juce_dsp
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
