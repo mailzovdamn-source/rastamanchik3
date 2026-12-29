@@ -47,7 +47,9 @@ bool RastamanchikAudioProcessor::isBusesLayoutSupported(const BusesLayout& l) co
 void RastamanchikAudioProcessor::prepareToPlay(double sr, int) {
     sampleRate = sr;
     juce::dsp::ProcessSpec spec{sr, 512, (juce::uint32)getTotalNumOutputChannels()};
-    filterL.prepare(spec); filterR.prepare(spec); chorus.prepare(spec); delay.prepare(spec);
+    filterL.prepare(spec); filterR.prepare(spec); chorus.prepare(spec); delay.prepare(spec); masterLimiter.prepare(spec);
+    masterLimiter.setThreshold(-1.0f);
+    masterLimiter.setRelease(80.0f);
     oscPhaseA = oscPhaseB = 0.0f;
     filterL.setType(juce::dsp::StateVariableTPTFilterType::lowpass); filterR.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
     chorus.setCentreDelay(14.0f); chorus.setRate(0.23f); chorus.setDepth(0.18f); chorus.setFeedback(0.0f); chorus.setMix(1.0f);
@@ -137,6 +139,7 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         reverb.setParameters(rp); reverb.process(ctx);
     }
     buffer.applyGain(val("master"));
+    masterLimiter.process(ctx);
     float peakAfter = 0.0f;
     for (int c = 0; c < buffer.getNumChannels(); ++c)
         for (int i = 0; i < buffer.getNumSamples(); ++i)

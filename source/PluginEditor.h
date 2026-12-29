@@ -27,6 +27,8 @@ private:
     void addSectionTitle(juce::Label&, const juce::String&, juce::Colour);
     void updatePresetList();
     void selectPreset(int);
+    void mutateSound();
+    void undoMutation();
     juce::String categoryForPreset(int) const;
 
     RastamanchikAudioProcessor& processor;
@@ -34,6 +36,7 @@ private:
     juce::ComboBox presetBox, waveBox;
     juce::TextEditor searchBox;
     juce::TextButton previousButton{"<"}, nextButton{">"}, saveButton{"SAVE"}, initButton{"INIT"};
+    juce::TextButton tripMutateButton{"TRIP / MUTATE"}, undoButton{"UNDO"};
     juce::TextButton allButton{"ALL"}, leadsButton{"LEADS"}, synthsButton{"SYNTHS"}, bassButton{"BASS"}, guitarButton{"GUITAR & DUB FX"}, tripButton{"TRIP / SFX"};
     juce::ListBox presetList;
     juce::Slider attack, decay, sustain, release, cutoff, resonance, drive, sub, width, chorus, delay, reverb, master;
@@ -46,6 +49,8 @@ private:
     juce::StringArray filteredPresets;
     juce::Array<int> filteredIndices;
     juce::MemoryBlock savedState;
+    std::vector<juce::MemoryBlock> mutationHistory;
+    juce::Random random;
     float displayPhase = 0.0f;
     float smoothedLevel = 0.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RastamanchikAudioProcessorEditor)

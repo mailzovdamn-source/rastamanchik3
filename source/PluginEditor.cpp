@@ -147,6 +147,14 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
         button->setColour(juce::TextButton::textColourOffId, text);
         addAndMakeVisible(*button);
     }
+    tripMutateButton.setColour(juce::TextButton::buttonColourId, red);
+    tripMutateButton.setColour(juce::TextButton::textColourOffId, text);
+    undoButton.setColour(juce::TextButton::buttonColourId, border);
+    undoButton.setColour(juce::TextButton::textColourOffId, text);
+    addAndMakeVisible(tripMutateButton);
+    addAndMakeVisible(undoButton);
+    tripMutateButton.onClick = [this] { mutateSound(); };
+    undoButton.onClick = [this] { undoMutation(); };
     previousButton.onClick = [this] { selectPreset(juce::jmax(0, processor.getCurrentProgram() - 1)); };
     nextButton.onClick = [this] { selectPreset(juce::jmin(processor.getNumPrograms() - 1, processor.getCurrentProgram() + 1)); };
     saveButton.onClick = [this] { processor.getStateInformation(savedState); };
@@ -213,6 +221,43 @@ void RastamanchikAudioProcessorEditor::selectPreset(int index) {
     updatePresetList();
     for (int row = 0; row < filteredIndices.size(); ++row)
         if (filteredIndices[row] == index) presetList.selectRow(row, juce::dontSendNotification);
+}
+
+void RastamanchikAudioProcessorEditor::mutateSound() {
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    mutationHistory.push_back(std::move(state));
+    if (mutationHistory.size() > 16)
+        mutationHistory.erase(mutationHistory.begin());
+
+    auto setValue = [this](const char* id, float value) {
+        if (auto* parameter = processor.parameters.getParameter(id))
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    };
+    auto value = [this](const char* id) {
+        return processor.parameters.getRawParameterValue(id)->load();
+    };
+    setValue("attack", juce::jlimit(0.008f, 0.65f, value("attack") * random.nextFloat(0.72f, 1.35f)));
+    setValue("decay", juce::jlimit(0.04f, 2.4f, value("decay") * random.nextFloat(0.72f, 1.28f)));
+    setValue("cutoff", juce::jlimit(180.0f, 14500.0f, value("cutoff") * random.nextFloat(0.58f, 1.42f)));
+    setValue("resonance", juce::jlimit(0.12f, 0.92f, value("resonance") + random.nextFloat(-0.12f, 0.18f)));
+    setValue("drive", juce::jlimit(0.05f, 0.82f, value("drive") + random.nextFloat(-0.08f, 0.18f)));
+    setValue("width", juce::jlimit(0.08f, 0.86f, value("width") + random.nextFloat(-0.16f, 0.2f)));
+    setValue("chorus", juce::jlimit(0.0f, 0.72f, value("chorus") + random.nextFloat(0.08f, 0.28f)));
+    setValue("delay", juce::jlimit(0.0f, 0.78f, value("delay") + random.nextFloat(0.1f, 0.3f)));
+    setValue("reverb", juce::jlimit(0.0f, 0.72f, value("reverb") + random.nextFloat(0.06f, 0.24f)));
+    if (auto* parameter = processor.parameters.getParameter("chorusOn"))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(1.0f));
+    if (auto* parameter = processor.parameters.getParameter("delayOn"))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(1.0f));
+    if (auto* parameter = processor.parameters.getParameter("reverbOn"))
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(1.0f));
+}
+
+void RastamanchikAudioProcessorEditor::undoMutation() {
+    if (mutationHistory.empty()) return;
+    processor.setStateInformation(mutationHistory.back().getData(), (int) mutationHistory.back().getSize());
+    mutationHistory.pop_back();
 }
 
 int RastamanchikAudioProcessorEditor::getNumRows() {
@@ -288,8 +333,9 @@ void RastamanchikAudioProcessorEditor::resized() {
     chorusOn.setBounds(74, 512, 105, 22); delayOn.setBounds(218, 512, 115, 22); reverbOn.setBounds(362, 512, 105, 22);
 
     browserTitle.setBounds(798, 112, 200, 20); searchBox.setBounds(798, 140, 288, 28);
-    allButton.setBounds(798, 178, 64, 25); leadsButton.setBounds(866, 178, 66, 25); synthsButton.setBounds(936, 178, 70, 25); bassButton.setBounds(1010, 178, 60, 25);
-    guitarButton.setBounds(798, 210, 142, 25); tripButton.setBounds(946, 210, 124, 25);
-    previousButton.setBounds(798, 246, 32, 25); nextButton.setBounds(834, 246, 32, 25); saveButton.setBounds(874, 246, 66, 25); initButton.setBounds(944, 246, 66, 25); countLabel.setBounds(1012, 246, 74, 25);
-    presetList.setBounds(798, 282, 288, 430);
+    tripMutateButton.setBounds(798, 178, 142, 28); undoButton.setBounds(946, 178, 64, 28);
+    allButton.setBounds(798, 212, 64, 25); leadsButton.setBounds(866, 212, 66, 25); synthsButton.setBounds(936, 212, 70, 25); bassButton.setBounds(1010, 212, 60, 25);
+    guitarButton.setBounds(798, 244, 142, 25); tripButton.setBounds(946, 244, 124, 25);
+    previousButton.setBounds(798, 280, 32, 25); nextButton.setBounds(834, 280, 32, 25); saveButton.setBounds(874, 280, 66, 25); initButton.setBounds(944, 280, 66, 25); countLabel.setBounds(1012, 280, 74, 25);
+    presetList.setBounds(798, 316, 288, 396);
 }

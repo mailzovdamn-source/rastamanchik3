@@ -35,6 +35,7 @@ private:
     juce::dsp::Chorus<float> chorus;
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delay{96000};
     juce::dsp::Reverb reverb;
+    juce::dsp::Limiter<float> masterLimiter;
     juce::ADSR adsr;
     double sampleRate = 44100.0;
     float phase = 0.0f;
