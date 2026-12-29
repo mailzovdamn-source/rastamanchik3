@@ -100,8 +100,9 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     };
     savePresetButton.onClick = [this] {
         presetChooser = std::make_unique<juce::FileChooser>("Save Rastamanchik patch", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.xml");
+        juce::Component::SafePointer<RastamanchikAudioProcessorEditor> safeThis(this);
         presetChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-            [safeThis = juce::Component::SafePointer<RastamanchikAudioProcessorEditor>{this}](const juce::FileChooser& chooser) {
+            [safeThis](const juce::FileChooser& chooser) {
                 if (safeThis == nullptr) return;
                 const auto file = chooser.getResult();
                 if (file == juce::File{}) return;
