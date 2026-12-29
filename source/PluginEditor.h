@@ -27,7 +27,6 @@ private:
     void addSectionTitle(juce::Label&, const juce::String&, juce::Colour);
     void updatePresetList();
     void selectPreset(int);
-    void initialiseParameters();
     juce::String categoryForPreset(int) const;
 
     RastamanchikAudioProcessor& processor;

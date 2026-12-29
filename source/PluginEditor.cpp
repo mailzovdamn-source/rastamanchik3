@@ -252,9 +252,9 @@ void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
     section({780.0f, 96.0f, 324.0f, 634.0f}, gold);
 
     g.setColour(border);
-    g.drawRoundedRectangle({468.0f, 24.0f, 280.0f, 48.0f}, 3.0f, 1.0f);
+    g.drawRoundedRectangle(juce::Rectangle<float>(468.0f, 24.0f, 280.0f, 48.0f), 3.0f, 1.0f);
     g.setColour(juce::Colour(0xff0b0d10));
-    g.fillRoundedRectangle({478.0f, 34.0f, 260.0f, 28.0f}, 2.0f);
+    g.fillRoundedRectangle(juce::Rectangle<float>(478.0f, 34.0f, 260.0f, 28.0f), 2.0f);
     g.setColour(red.withAlpha(0.85f));
     juce::Path scope;
     for (int x = 0; x < 248; ++x) {
