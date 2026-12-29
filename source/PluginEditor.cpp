@@ -101,13 +101,13 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     savePresetButton.onClick = [this] {
         presetChooser = std::make_unique<juce::FileChooser>("Save Rastamanchik patch", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.xml");
         presetChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-            [safeThis = juce::Component::SafePointer<RastamanchikAudioProcessorEditor>(this)](const juce::FileChooser& chooser) {
+            [safeThis = juce::Component::SafePointer<RastamanchikAudioProcessorEditor>{this}](const juce::FileChooser& chooser) {
                 if (safeThis == nullptr) return;
                 const auto file = chooser.getResult();
                 if (file == juce::File{}) return;
                 auto xml = safeThis->processor.parameters.copyState().createXml();
                 if (xml != nullptr) xml->writeTo(file.withFileExtension(".xml"));
-            });
+            }, nullptr);
     };
     favouritesOnlyButton.onClick = [this] {
         favouritesOnly = !favouritesOnly;
