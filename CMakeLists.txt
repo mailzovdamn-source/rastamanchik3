@@ -32,7 +32,7 @@ juce_add_binary_data(BinaryData SOURCES source/rastaman.svg)
 juce_generate_juce_header(Rastamanchik)
 target_sources(Rastamanchik PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp)
 target_compile_features(Rastamanchik PRIVATE cxx_std_17)
-target_link_libraries(Rastamanchik PRIVATE RastaAssets)
+target_link_libraries(Rastamanchik PRIVATE BinaryData)
 target_compile_definitions(Rastamanchik PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(Rastamanchik PRIVATE
   juce::juce_audio_utils juce::juce_dsp

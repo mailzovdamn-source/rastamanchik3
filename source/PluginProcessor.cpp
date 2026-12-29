@@ -73,7 +73,6 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         const auto m = meta.getMessage();
         if (m.isNoteOn()) {
             activeNote = m.getNoteNumber(); gate = true;
-            const float f = (float)juce::MidiMessage::getMidiNoteInHertz(activeNote);
             adsr.noteOn();
         } else if (m.isNoteOff() && m.getNoteNumber() == activeNote) { gate = false; adsr.noteOff(); }
         else if (m.isAllNotesOff() || m.isAllSoundOff()) { gate = false; adsr.reset(); }
