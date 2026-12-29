@@ -49,6 +49,7 @@ private:
     juce::String selectedCategory{"All"}, searchText;
     int sortMode = 0;
     bool favouritesOnly = false, browserOpen = false;
+    std::array<float, 256> scopeSamples{};
     float smoothedLevel = 0.0f, puffPhase = 0.0f;
     juce::Colour ink{0xff10110f}, panel{0xff191b18}, panel2{0xff252822};
     juce::Colour red{0xffe33425}, gold{0xfff2b72f}, green{0xff20a34a};

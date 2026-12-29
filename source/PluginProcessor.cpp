@@ -41,7 +41,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
 
 RastamanchikAudioProcessor::RastamanchikAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "STATE", createParameters()) {}
+      parameters(*this, nullptr, "STATE", createParameters()) {
+    for (auto& sample : scopeBuffer)
+        sample.store(0.0f, std::memory_order_relaxed);
+}
 
 bool RastamanchikAudioProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     return l.getMainOutputChannelSet() == juce::AudioChannelSet::mono() || l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
@@ -59,12 +62,29 @@ void RastamanchikAudioProcessor::prepareToPlay(double sr, int) {
 }
 void RastamanchikAudioProcessor::setCurrentProgram(int i) {
     currentPreset = juce::jlimit(0, presetCount - 1, i);
+    const int preset = currentPreset;
     auto set = [this](const char* id, float v) { if (auto* p = parameters.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(v)); };
-    set("attack", presetValue(i, 0, 0.008f, 0.38f)); set("decay", presetValue(i, 1, 0.08f, 1.8f));
-    set("sustain", presetValue(i, 2, 0.35f, 0.95f)); set("release", presetValue(i, 3, 0.08f, 1.8f));
-    set("cutoff", presetValue(i, 4, 420.0f, 11500.0f)); set("resonance", presetValue(i, 5, 0.12f, 0.72f));
-    set("drive", presetValue(i, 6, 0.12f, 0.72f)); set("sub", presetValue(i, 7, 0.25f, 0.92f)); set("width", presetValue(i, 8, 0.12f, 0.78f));
+    set("attack", presetValue(preset, 0, 0.008f, 0.38f)); set("decay", presetValue(preset, 1, 0.08f, 1.8f));
+    set("sustain", presetValue(preset, 2, 0.35f, 0.95f)); set("release", presetValue(preset, 3, 0.08f, 1.8f));
+    set("cutoff", presetValue(preset, 4, 420.0f, 11500.0f)); set("resonance", presetValue(preset, 5, 0.12f, 0.72f));
+    set("drive", presetValue(preset, 6, 0.12f, 0.72f)); set("sub", presetValue(preset, 7, 0.25f, 0.92f)); set("width", presetValue(preset, 8, 0.12f, 0.78f));
     set("chorus", 0.0f); set("delay", 0.0f); set("reverb", 0.0f);
+}
+
+void RastamanchikAudioProcessor::copyScopeData(float* destination, int count) const noexcept {
+    if (destination == nullptr || count <= 0)
+        return;
+
+    const auto writePosition = scopeWritePosition.load(std::memory_order_acquire);
+    const int available = juce::jmin(count, scopeBufferSize);
+    const auto first = writePosition - static_cast<uint32_t>(available);
+    const int leadingZeros = count - available;
+    for (int i = 0; i < leadingZeros; ++i)
+        destination[i] = 0.0f;
+    for (int i = 0; i < available; ++i) {
+        const auto position = first + static_cast<uint32_t>(i);
+        destination[leadingZeros + i] = scopeBuffer[position % static_cast<uint32_t>(scopeBufferSize)].load(std::memory_order_relaxed);
+    }
 }
 const juce::String RastamanchikAudioProcessor::getProgramName(int i) {
     return juce::String(roots[(i / 16) % roots.size()]) + " " + juce::String(i + 1).paddedLeft('0', 3);
@@ -148,9 +168,22 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     }
     buffer.applyGain(val("master"));
     float peakAfter = 0.0f;
-    for (int c = 0; c < buffer.getNumChannels(); ++c)
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-            peakAfter = juce::jmax(peakAfter, std::abs(buffer.getSample(c, i)));
+    const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+    auto writePosition = scopeWritePosition.load(std::memory_order_relaxed);
+    for (int i = 0; i < numSamples; ++i) {
+        float mono = 0.0f;
+        for (int c = 0; c < numChannels; ++c) {
+            const float sample = buffer.getSample(c, i);
+            peakAfter = juce::jmax(peakAfter, std::abs(sample));
+            mono += sample;
+        }
+        if (numChannels > 0)
+            mono /= static_cast<float>(numChannels);
+        scopeBuffer[writePosition % static_cast<uint32_t>(scopeBufferSize)].store(mono, std::memory_order_relaxed);
+        ++writePosition;
+    }
+    scopeWritePosition.store(writePosition, std::memory_order_release);
     outputLevel.store(peakAfter, std::memory_order_relaxed);
 }
 void RastamanchikAudioProcessor::getStateInformation(juce::MemoryBlock& b){auto s=parameters.copyState();std::unique_ptr<juce::XmlElement>x(s.createXml());copyXmlToBinary(*x,b);}

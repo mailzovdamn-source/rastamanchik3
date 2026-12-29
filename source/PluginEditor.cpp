@@ -4,7 +4,7 @@
 
 namespace {
 constexpr int presetCount = 228;
-const juce::StringArray families{"All", "Nyabinghi Dawn", "Kingston Dub", "Red Earth", "Congo Moon", "Dubwise Sub", "Lion's Step", "Roots Ritual", "Golden Hour", "Savanna Pulse", "Mystic Market", "Bass Garden", "Dread Carnival", "Sunset Skank", "Echo Nomad", "Riddim Machine", "One Drop Dream"};
+const juce::StringArray families{"All", "Nyabinghi Dawn", "Kingston Dub", "Red Earth", "Congo Moon", "Dubwise Sub", "Lion's Step", "Roots Ritual", "Golden Hour", "Savanna Pulse", "Mystic Market", "Bass Garden", "Dread Carnival", "Sunset Skank", "Echo Nomad", "Riddim Machine"};
 }
 
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
@@ -128,18 +128,13 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     categoryBox.setColour(juce::ComboBox::backgroundColourId, panel2);
     categoryBox.setColour(juce::ComboBox::textColourId, cream);
     categoryBox.onChange = [this] { selectedCategory = categoryBox.getText(); refreshPresetList(); };
-    bankBox.addItem("No bank metadata", 1);
-    bankBox.setSelectedId(1, juce::dontSendNotification);
-    bankBox.setColour(juce::ComboBox::backgroundColourId, panel2);
-    bankBox.setColour(juce::ComboBox::textColourId, cream);
-    bankBox.onChange = [this] { refreshPresetList(); };
     sortBox.addItem("Sort: preset order", 1);
     sortBox.addItem("Sort: name A-Z", 2);
     sortBox.addItem("Sort: family", 3);
     sortBox.setColour(juce::ComboBox::backgroundColourId, panel2);
     sortBox.setColour(juce::ComboBox::textColourId, cream);
     sortBox.onChange = [this] { sortMode = sortBox.getSelectedId() - 1; refreshPresetList(); };
-    for (auto* box : {&categoryBox, &bankBox, &sortBox}) addChildComponent(*box);
+    for (auto* box : {&categoryBox, &sortBox}) addChildComponent(*box);
 
     searchBox.setTextToShowWhenEmpty("Search 228 patches...", muted);
     searchBox.setColour(juce::TextEditor::backgroundColourId, panel2);
@@ -151,7 +146,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     presetList.setColour(juce::ListBox::backgroundColourId, panel);
     presetList.setRowHeight(34);
     addChildComponent(presetList);
-    presetInfo.setText("228 patches  /  screamsouljah & sinnydreamboy", juce::dontSendNotification);
+    presetInfo.setText("228 procedural programs  /  family labels are derived from program names", juce::dontSendNotification);
     presetInfo.setColour(juce::Label::textColourId, muted);
     presetInfo.setFont(juce::Font(juce::FontOptions(11.0f)));
     addChildComponent(presetInfo);
@@ -231,8 +226,7 @@ void RastamanchikAudioProcessorEditor::paintListBoxItem(int row, juce::Graphics&
     g.drawText(presetNames[i], 12, 0, juce::jmax(90, w - 260), h, juce::Justification::centredLeft, true);
     g.setColour(muted);
     g.setFont(juce::Font(juce::FontOptions(10.0f)));
-    g.drawText(categoryForPreset(i), w - 242, 0, 92, h, juce::Justification::centredLeft, true);
-    g.drawText("screamsouljah & sinnydreamboy", w - 148, 0, 138, h, juce::Justification::centredLeft, true);
+    g.drawText(categoryForPreset(i), w - 118, 0, 110, h, juce::Justification::centredLeft, true);
 }
 
 void RastamanchikAudioProcessorEditor::listBoxItemClicked(int row, const juce::MouseEvent&) {
@@ -257,6 +251,7 @@ void RastamanchikAudioProcessorEditor::addKnob(juce::Slider& s, const juce::Stri
 }
 
 void RastamanchikAudioProcessorEditor::timerCallback() {
+    processor.copyScopeData(scopeSamples.data(), static_cast<int>(scopeSamples.size()));
     const float level = processor.getOutputLevel();
     smoothedLevel = smoothedLevel * 0.72f + level * 0.28f;
     puffPhase += 0.075f + smoothedLevel * 0.45f;
@@ -281,6 +276,23 @@ void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
     g.drawText("SYNTH ENGINE  /  OSCILLATOR + FILTER + ENVELOPE", 30, 128, 420, 18, juce::Justification::left);
     g.drawText("MOVEMENT  /  LFO + WIDTH + DUB EFFECTS", 30, 338, 390, 18, juce::Justification::left);
     g.drawText("PERFORMANCE  /  MIDI KEYBOARD", 30, 568, 280, 18, juce::Justification::left);
+
+    // Real-time mono output scope: samples are copied from the processor's post-FX ring buffer.
+    const juce::Rectangle<float> scope(28.0f, 76.0f, juce::jmax(180.0f, (float)getWidth() - 200.0f), 32.0f);
+    g.setColour(panel);
+    g.fillRoundedRectangle(scope, 4.0f);
+    g.setColour(green.withAlpha(0.28f));
+    g.drawHorizontalLine((int)(scope.getCentreY()), scope.getX() + 4.0f, scope.getRight() - 4.0f);
+    juce::Path waveform;
+    const float amplitude = scope.getHeight() * 0.43f;
+    const float xStep = scope.getWidth() / (float)(scopeSamples.size() - 1);
+    for (size_t i = 0; i < scopeSamples.size(); ++i) {
+        const float x = scope.getX() + (float)i * xStep;
+        const float y = scope.getCentreY() - juce::jlimit(-1.0f, 1.0f, scopeSamples[i]) * amplitude;
+        if (i == 0) waveform.startNewSubPath(x, y); else waveform.lineTo(x, y);
+    }
+    g.setColour(green.brighter(0.25f));
+    g.strokePath(waveform, juce::PathStrokeType(1.35f));
 
     const auto character = juce::Rectangle<int>(getWidth() - 145, 8, 118, 102);
     g.setColour(panel); g.fillRoundedRectangle(character.toFloat(), 8.0f);
@@ -324,6 +336,7 @@ void RastamanchikAudioProcessorEditor::resized() {
     mutateButton.setBounds(692, 47, 72, 26);
     undoMutationButton.setBounds(770, 47, 58, 26);
     savePresetButton.setBounds(834, 47, 112, 26);
+    favouritesOnlyButton.setBounds(950, 47, 120, 26);
     keyboard.setBounds(30, 591, w - 60, 59);
 
     const int left = 28, gap = 6;

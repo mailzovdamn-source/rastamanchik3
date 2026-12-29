@@ -26,8 +26,12 @@ public:
     juce::MidiKeyboardState keyboardState;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     int currentPreset = 0;
-    float getOutputLevel() const noexcept { return outputLevel.load(); }
+    float getOutputLevel() const noexcept { return outputLevel.load(std::memory_order_relaxed); }
+    void copyScopeData(float* destination, int count) const noexcept;
 private:
+    static constexpr int scopeBufferSize = 256;
+    std::array<std::atomic<float>, scopeBufferSize> scopeBuffer{};
+    std::atomic<uint32_t> scopeWritePosition{0};
     std::atomic<float> outputLevel{0.0f};
     float oscPhaseA = 0.0f, oscPhaseB = 0.0f;
     juce::dsp::StateVariableTPTFilter<float> filterL, filterR;
