@@ -219,13 +219,13 @@ int RastamanchikAudioProcessorEditor::getNumRows() {
     return filteredIndices.size();
 }
 
-void RastamanchikAudioProcessorEditor::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool rowIsSelected) {
+void RastamanchikAudioProcessorEditor::paintListBoxItem(int row, juce::Graphics& g, int rowWidth, int height, bool rowIsSelected) {
     if (row < 0 || row >= filteredIndices.size()) return;
     const bool current = filteredIndices[row] == processor.getCurrentProgram();
     g.fillAll(rowIsSelected || current ? border : card);
     g.setColour(current ? gold : text);
     g.setFont(juce::Font(juce::FontOptions(11.0f, current ? juce::Font::bold : juce::Font::plain)));
-    g.drawText(filteredPresets[row], 10, 0, width - 20, height, juce::Justification::centredLeft);
+    g.drawText(filteredPresets[row], 10, 0, rowWidth - 20, height, juce::Justification::centredLeft);
 }
 
 void RastamanchikAudioProcessorEditor::listBoxItemClicked(int row, const juce::MouseEvent&) {
