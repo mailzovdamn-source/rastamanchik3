@@ -33,6 +33,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     p.add(std::make_unique<juce::AudioParameterBool>("delayOn", "Delay On", false));
     p.add(std::make_unique<juce::AudioParameterBool>("reverbOn", "Reverb On", false));
     p.add(std::make_unique<P>("master", "Master", 0.0f, 1.0f, 0.72f));
+    p.add(std::make_unique<P>("lfoRate", "LFO Rate", 0.05f, 12.0f, 0.8f));
+    p.add(std::make_unique<P>("lfoDepth", "LFO Depth", 0.0f, 1.0f, 0.0f));
     p.add(std::make_unique<C>("wave", "Oscillator", juce::StringArray{"Saw", "Pulse", "Triangle", "Sine"}, 0));
     return p;
 }
@@ -69,6 +71,7 @@ const juce::String RastamanchikAudioProcessor::getProgramName(int i) {
 }
 void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
+    keyboardState.processNextMidiBuffer(midi, 0, buffer.getNumSamples(), true);
     for (const auto meta : midi) {
         const auto m = meta.getMessage();
         if (m.isNoteOn()) {
@@ -94,9 +97,15 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         }
     };
     const float cutoff = val("cutoff"), q = val("resonance");
-    filterL.setCutoffFrequency(cutoff); filterR.setCutoffFrequency(cutoff);
+    const float lfoRate = val("lfoRate"), lfoDepth = val("lfoDepth");
+    const float width = val("width");
     filterL.setResonance(q); filterR.setResonance(q);
     for (int i = 0; i < buffer.getNumSamples(); ++i) {
+        const float mod = std::sin(lfoPhase);
+        lfoPhase += juce::MathConstants<float>::twoPi * lfoRate / (float)sampleRate;
+        if (lfoPhase >= juce::MathConstants<float>::twoPi) lfoPhase -= juce::MathConstants<float>::twoPi;
+        const float modCutoff = juce::jlimit(80.0f, 16000.0f, cutoff * (1.0f + mod * lfoDepth * 0.8f));
+        filterL.setCutoffFrequency(modCutoff); filterR.setCutoffFrequency(modCutoff);
         const float a = oscillator(oscPhaseA), b = oscillator(oscPhaseB);
         const float sub = std::sin(phase);
         oscPhaseA += incA; oscPhaseB += incB; phase += incSub;
@@ -104,12 +113,14 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         if (oscPhaseB >= juce::MathConstants<float>::twoPi) oscPhaseB -= juce::MathConstants<float>::twoPi;
         if (phase >= juce::MathConstants<float>::twoPi) phase -= juce::MathConstants<float>::twoPi;
         const float e = adsr.getNextSample();
-        float x = (a * 0.52f + b * 0.25f + sub * val("sub") * 0.52f) * e;
         const float drive = 1.0f + val("drive") * 8.0f;
-        x = std::tanh(x * drive) / std::tanh(drive);
-        const float fl = filterL.processSample(0, x), fr = filterR.processSample(0, x);
-        if (buffer.getNumChannels() > 0) buffer.setSample(0, i, fl);
-        if (buffer.getNumChannels() > 1) buffer.setSample(1, i, fr);
+        const float xL = (a * 0.54f + b * 0.23f + sub * val("sub") * 0.52f) * e;
+        const float xR = (a * 0.23f + b * 0.54f + sub * val("sub") * 0.52f) * e;
+        const float fl = filterL.processSample(0, std::tanh(xL * drive) / std::tanh(drive));
+        const float fr = filterR.processSample(0, std::tanh(xR * drive) / std::tanh(drive));
+        const float mid = 0.5f * (fl + fr), side = 0.5f * (fl - fr) * width;
+        if (buffer.getNumChannels() > 0) buffer.setSample(0, i, mid + side);
+        if (buffer.getNumChannels() > 1) buffer.setSample(1, i, mid - side);
     }
     float peak = 0.0f;
     for (int c = 0; c < buffer.getNumChannels(); ++c)

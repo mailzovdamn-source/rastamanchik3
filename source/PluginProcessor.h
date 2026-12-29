@@ -23,6 +23,7 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     juce::AudioProcessorValueTreeState parameters;
+    juce::MidiKeyboardState keyboardState;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     int currentPreset = 0;
     float getOutputLevel() const noexcept { return outputLevel.load(); }
