@@ -1,0 +1,12 @@
+build/
+cmake-build-*/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.vcxproj*
+*.sln
+*.jucer
+.DS_Store
+Thumbs.db
