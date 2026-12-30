@@ -35,6 +35,7 @@ private:
         juce::Font getComboBoxFont(juce::ComboBox&) override;
         juce::Font getTextButtonFont(juce::TextButton&, int) override;
         juce::Font getPopupMenuFont() override;
+        void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
         void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     };
     class Hud final : public juce::Component, private juce::Timer
@@ -82,7 +83,7 @@ private:
     void refreshHeader();
     void bankAction(int);
     juce::String presetTag(int) const;
-    juce::TextButton browserButton{"PRESETS  v"}, favouriteButton{"♥"}, diceButton{"⚄"}, settingsButton{"⚙"};
+    juce::TextButton browserButton{"PRESETS  v"}, favouriteButton{"FAV"}, diceButton{"RND"}, settingsButton{"SET"};
     juce::StringArray favourites;
     juce::ApplicationProperties uiProperties;
     juce::TextButton prev{"<"}, next{">"}, save{"SAVE"}, init{"INIT"}, trip{"TRIP / MUTATE"}, undoButton{"UNDO"}, load{"LOAD"};

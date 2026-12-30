@@ -71,6 +71,34 @@ juce::Font RastamanchikAudioProcessorEditor::Theme::getTextButtonFont(juce::Text
 juce::Font RastamanchikAudioProcessorEditor::Theme::getPopupMenuFont() {
     return bodyFace != nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(12.0f)) : juce::LookAndFeel_V4::getPopupMenuFont();
 }
+void RastamanchikAudioProcessorEditor::Theme::drawButtonText(juce::Graphics& g,juce::TextButton& b,bool over,bool down)
+{
+    const auto name=b.getButtonText();
+    if (name!="FAV_ICON" && name!="FAV_ON" && name!="DICE_ICON" && name!="SETTINGS_ICON") {
+        juce::LookAndFeel_V4::drawButtonText(g,b,over,down); return;
+    }
+    const auto r=b.getLocalBounds().toFloat().withSizeKeepingCentre(17.0f,17.0f);
+    g.setColour(down ? green : over ? gold : ink);
+    juce::Path p;
+    if (name=="FAV_ICON" || name=="FAV_ON") {
+        p.startNewSubPath(0.5f,0.9f); p.cubicTo(0.3f,0.73f,0.02f,0.52f,0.06f,0.27f);
+        p.cubicTo(0.10f,0.02f,0.38f,0.02f,0.5f,0.25f); p.cubicTo(0.62f,0.02f,0.90f,0.02f,0.94f,0.27f);
+        p.cubicTo(0.98f,0.52f,0.70f,0.73f,0.5f,0.9f); p.closeSubPath();
+        p.applyTransform(juce::AffineTransform::scale(r.getWidth(),r.getHeight()).translated(r.getX(),r.getY()));
+        if (name=="FAV_ON") { g.setColour(red); g.fillPath(p); } else g.strokePath(p,juce::PathStrokeType(1.8f));
+    } else if (name=="DICE_ICON") {
+        g.drawRoundedRectangle(r,3.0f,1.6f);
+        for (const auto pt : {juce::Point<float>{0.25f,0.25f},{0.75f,0.25f},{0.5f,0.5f},{0.25f,0.75f},{0.75f,0.75f}})
+            g.fillEllipse(r.getX()+pt.x*r.getWidth()-1.4f,r.getY()+pt.y*r.getHeight()-1.4f,2.8f,2.8f);
+    } else {
+        const auto c=r.getCentre();
+        for (int i=0;i<8;++i) {
+            const float a=juce::MathConstants<float>::twoPi*static_cast<float>(i)/8.0f;
+            g.drawLine(c.x+5*std::cos(a),c.y+5*std::sin(a),c.x+8*std::cos(a),c.y+8*std::sin(a),2.5f);
+        }
+        g.drawEllipse(r.reduced(3.0f),1.8f); g.drawEllipse(r.reduced(6.0f),1.4f);
+    }
+}
 void RastamanchikAudioProcessorEditor::Theme::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h,
     float pos, float start, float end, juce::Slider& s) {
     auto r = juce::Rectangle<float>((float)x,(float)y,(float)w,(float)h).reduced(3.0f);
@@ -214,6 +242,8 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     titleFace=loadFace("funhouse-unicode.ttf"); if (titleFace==nullptr) titleFace=loadFace("funhouse-unicode.otf");
     bodyFace=loadFace("new-salum-gothic.ttf"); if (bodyFace==nullptr) bodyFace=loadFace("new-salum-gothic.otf");
     theme.bodyFace=bodyFace;
+    favouriteButton.setButtonText("FAV_ICON"); diceButton.setButtonText("DICE_ICON"); settingsButton.setButtonText("SETTINGS_ICON");
+    favouriteButton.setTooltip("Toggle favourite"); diceButton.setTooltip("Randomize sound"); settingsButton.setTooltip("Global settings");
     juce::PropertiesFile::Options opts; opts.applicationName="Rastamanchik"; opts.filenameSuffix="settings"; opts.osxLibrarySubFolder="Application Support";
     uiProperties.setStorageParameters(opts);
     if (auto* props=uiProperties.getUserSettings()) favourites.addTokens(props->getValue("favourites"),";","");
@@ -354,7 +384,7 @@ void RastamanchikAudioProcessorEditor::refreshHeader()
 {
     const int i=processor.getCurrentProgram();
     browserButton.setButtonText(presetTag(i)+"  /  "+processor.getProgramName(i)+"  v");
-    favouriteButton.setButtonText(favourites.contains(juce::String(i)) ? "\u2665" : "\u2661");
+    favouriteButton.setButtonText(favourites.contains(juce::String(i)) ? "FAV_ON" : "FAV_ICON");
 }
 void RastamanchikAudioProcessorEditor::toggleFavourite()
 {
@@ -406,7 +436,9 @@ void RastamanchikAudioProcessorEditor::showBrowser()
             int i=rows[static_cast<size_t>(row)]; g.fillAll(selected ? edge : card);
             g.setColour(ink); g.setFont(12.0f); g.drawText(e.processor.getProgramName(i),8,0,w-100,h,juce::Justification::centredLeft);
             g.setColour(gold); g.drawText(e.presetTag(i),w-96,0,70,h,juce::Justification::centredRight);
-            g.drawText(e.favourites.contains(juce::String(i)) ? "+" : "-",w-22,0,20,h,juce::Justification::centred);
+            juce::Path heart; const float x=static_cast<float>(w-18), y=static_cast<float>(h)*0.5f;
+            heart.startNewSubPath(x,y+5); heart.cubicTo(x-12,y-1,x-6,y-10,x,y-4); heart.cubicTo(x+6,y-10,x+12,y-1,x,y+5); heart.closeSubPath();
+            if (e.favourites.contains(juce::String(i))) { g.setColour(red); g.fillPath(heart); } else g.strokePath(heart,juce::PathStrokeType(1.5f));
         }
         void listBoxItemClicked(int row,const juce::MouseEvent& event) override {
             if (row<0 || static_cast<size_t>(row)>=rows.size()) return;
@@ -419,7 +451,7 @@ void RastamanchikAudioProcessorEditor::showBrowser()
             e.selectPreset(rows[static_cast<size_t>(row)]);
             if (auto* box=findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
         }
-        void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff14161b)); g.setColour(edge); g.drawRect(getLocalBounds(),1); }
+        void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff14161b)); g.setColour(green); g.fillRect(0,0,getWidth()/3,3); g.setColour(gold); g.fillRect(getWidth()/3,0,getWidth()/3,3); g.setColour(red); g.fillRect(getWidth()*2/3,0,getWidth()/3,3); g.setColour(edge); g.drawRect(getLocalBounds(),1); }
         void resized() override {
             search.setBounds(10,10,440,28);
             for (int i=0;i<tags.size();++i) tags[i]->setBounds(10+(i%6)*73,43+(i/6)*25,70,22);
@@ -460,12 +492,12 @@ void RastamanchikAudioProcessorEditor::showSettings()
         std::vector<std::unique_ptr<APVTS::SliderAttachment>> links;
         juce::ComboBox curve;
         std::unique_ptr<APVTS::ComboBoxAttachment> curveLink;
-        juce::Label founders{"","ОСНОВАТЕЛИ"};
+        juce::Label founders{"","FOUNDERS"};
         juce::TextButton first{"SINNYDREAMBOY"}, second{"SCREAMSOULJAH"};
         explicit Settings(APVTS& p) {
-            const char* ids[]={"unisonVoices","detuneRange","detuneBlend","unisonWidth","bendUp","bendDown"};
-            const char* names[]={"UNISON VOICES","DETUNE RANGE","DETUNE BLEND","STEREO WIDTH","PITCH BEND UP","PITCH BEND DOWN"};
-            for (int i=0;i<6;++i) {
+            const char* ids[]={"unisonVoices","detuneRange","detuneBlend","unisonWidth","bendUp","bendDown","masterTune"};
+            const char* names[]={"UNISON VOICES","DETUNE (CENTS)","DETUNE BLEND","STEREO WIDTH","PITCH BEND UP","PITCH BEND DOWN","MASTER TUNE (Hz)"};
+            for (int i=0;i<7;++i) {
                 auto l=std::make_unique<juce::Label>("",names[i]); l->setColour(juce::Label::textColourId,ink); addAndMakeVisible(*l); labels.push_back(std::move(l));
                 auto s=std::make_unique<juce::Slider>(); s->setSliderStyle(juce::Slider::LinearHorizontal); s->setTextBoxStyle(juce::Slider::TextBoxRight,false,48,22);
                 addAndMakeVisible(*s); links.push_back(std::make_unique<APVTS::SliderAttachment>(p,ids[i],*s)); sliders.push_back(std::move(s));
@@ -474,13 +506,13 @@ void RastamanchikAudioProcessorEditor::showSettings()
             founders.setJustificationType(juce::Justification::centred); founders.setColour(juce::Label::textColourId,gold); addAndMakeVisible(founders);
             first.onClick=[] { juce::URL("https://t.me/SinnyDreamBoyBeats").launchInDefaultBrowser(); };
             second.onClick=[] { juce::URL("https://t.me/screamsouljah").launchInDefaultBrowser(); };
-            addAndMakeVisible(first); addAndMakeVisible(second); setSize(410,370);
+            addAndMakeVisible(first); addAndMakeVisible(second); setSize(410,390);
         }
-        void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff14161b)); }
+        void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff14161b)); g.setColour(green); g.fillRect(0,0,getWidth()/3,3); g.setColour(gold); g.fillRect(getWidth()/3,0,getWidth()/3,3); g.setColour(red); g.fillRect(getWidth()*2/3,0,getWidth()/3,3); }
         void resized() override {
-            for (int i=0;i<6;++i) { labels[static_cast<size_t>(i)]->setBounds(14,8+i*40,145,22); sliders[static_cast<size_t>(i)]->setBounds(160,8+i*40,235,24); }
-            curve.setBounds(160,249,235,25); founders.setBounds(0,278,410,25);
-            first.setBounds(45,309,155,42); second.setBounds(210,309,155,42);
+            for (int i=0;i<7;++i) { labels[static_cast<size_t>(i)]->setBounds(14,8+i*40,145,22); sliders[static_cast<size_t>(i)]->setBounds(160,8+i*40,235,24); }
+            curve.setBounds(160,290,235,25); founders.setBounds(0,320,410,25);
+            first.setBounds(45,350,155,32); second.setBounds(210,350,155,32);
         }
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Settings>(processor.parameters),settingsButton.getScreenBounds(),nullptr);

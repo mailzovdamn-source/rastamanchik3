@@ -47,6 +47,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     p.add(std::make_unique<P>("bendUp", "Pitch Bend Up", 0.0f, 24.0f, 2.0f));
     p.add(std::make_unique<P>("bendDown", "Pitch Bend Down", 0.0f, 24.0f, 2.0f));
     p.add(std::make_unique<C>("detuneCurve", "Detune Curve", juce::StringArray{"Linear", "Exponential", "Super"}, 0));
+    p.add(std::make_unique<P>("masterTune", "Master Tune Hz", 430.0f, 450.0f, 0.01f, 440.0f));
     return p;
 }
 
@@ -59,11 +60,11 @@ RastamanchikAudioProcessor::RastamanchikAudioProcessor()
     for (auto& sample : scopeBuffer) sample.store(0.0f, std::memory_order_relaxed);
 }
 
-const std::array<const char*, 27>& RastamanchikAudioProcessor::parameterIds() noexcept
+const std::array<const char*, 28>& RastamanchikAudioProcessor::parameterIds() noexcept
 {
-    static const std::array<const char*, 27> ids{{
+    static const std::array<const char*, 28> ids{{
         "attack", "decay", "sustain", "release", "cutoff", "resonance", "drive", "sub", "width",
-        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode", "unisonVoices", "detuneRange", "detuneBlend", "unisonWidth", "bendUp", "bendDown", "detuneCurve"
+        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode", "unisonVoices", "detuneRange", "detuneBlend", "unisonWidth", "bendUp", "bendDown", "detuneCurve", "masterTune"
     }};
     return ids;
 }
@@ -171,7 +172,7 @@ void RastamanchikAudioProcessor::applyStateSafely(const juce::ValueTree& state) 
     try {
         if (!state.isValid() || !state.hasType(parameters.state.getType())) return;
         // Read into a temporary array first. Missing or invalid entries use defaults.
-        std::array<float, 27> values{};
+        std::array<float, 28> values{};
         const auto& ids = parameterIds();
         for (size_t i = 0; i < ids.size(); ++i) {
             auto* p = parameters.getParameter(ids[i]);
@@ -318,7 +319,7 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float blend=val("detuneBlend",0,1,0.5f), spread=val("unisonWidth",0,1,0.5f);
     const int curve=static_cast<int>(val("detuneCurve",0,2,0));
     const float bend=pitchWheel >= 0 ? pitchWheel*val("bendUp",0,24,2) : pitchWheel*val("bendDown",0,24,2);
-    const float bendRatio=std::pow(2.0f,bend/12.0f);
+    const float bendRatio=std::pow(2.0f,bend/12.0f) * (val("masterTune",430,450,440)/440.0f);
     const float monoInc = increment(activeNote < 0 ? 33 : activeNote)*bendRatio;
     std::array<float, 8> increments{};
     if (poly) for (size_t v = 0; v < voices.size(); ++v) increments[v] = increment(juce::jmax(0,voices[v].note));

@@ -45,7 +45,7 @@ public:
 private:
     static constexpr int totalPresets = 228;
     static constexpr int scopeBufferSize = 256;
-    static const std::array<const char*, 27>& parameterIds() noexcept;
+    static const std::array<const char*, 28>& parameterIds() noexcept;
     static float finiteOr(float value, float fallback) noexcept;
     float parameterValue(const char* id, float fallback) const noexcept;
     void setParameterValue(const char* id, float value) noexcept;
