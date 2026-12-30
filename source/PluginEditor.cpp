@@ -128,33 +128,34 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
     mascot=render(BinaryData::mascot_svg,BinaryData::mascot_svgSize);
     hand=render(BinaryData::mascot_hand_svg,BinaryData::mascot_hand_svgSize);
     sun=asset("bg_rasta2.jpg"); badge=asset("badge_advisory.jpg");
+    lastRelease=processor.getReleaseSerial();
     startTimerHz(45);
 }
 void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
-    const float target=juce::jlimit(0.0f,1.0f,processor.getOutputLevel());
-    level+=(target-level)*(target>level ? 0.35f : 0.18f);
-    // Follow the live signal, not a repeating animation timer. Hysteresis prevents chatter.
-    const bool playing=target>(wasPlaying ? 0.008f : 0.018f);
-    if (wasPlaying && !playing) { exhale=1.0f; cycle=0.0f; }
-    const float goal=playing ? 1.0f : 0.0f;
-    approach+=(goal-approach)*(playing ? 0.13f : 0.18f);
+    const bool held=processor.hasHeldKeys();
+    const auto serial=processor.getReleaseSerial();
+    const bool released=serial!=lastRelease;
+    lastRelease=serial;
+    // One continuous pose, even during fast retriggers or chords.
+    const float goal=held ? 1.0f : 0.0f;
+    approach+=(goal-approach)*(held ? 0.12f : 0.14f);
     if (std::abs(goal-approach)<0.001f) approach=goal;
-    if (!playing) exhale=juce::jmax(0.0f,exhale-1.0f/65.0f);
-    else exhale=0.0f;
+    if (held) exhale=0.0f;
+    else if (released) exhale=1.0f;
+    else exhale=juce::jmax(0.0f,exhale-1.0f/65.0f);
     phase=std::fmod(phase+0.10f,juce::MathConstants<float>::twoPi);
     tick=(tick+1)%3600;
     for (auto& p:puffs) if (p.life>0) {
         p.life-=0.018f; p.x+=p.drift+std::sin(phase+p.y*0.09f)*0.045f;
         p.y-=0.22f; p.radius+=0.045f;
     }
-    if (exhale>0.08f && tick%2==0) {
+    if (!held && exhale>0.08f && tick%2==0) {
         for (auto& p:puffs) if (p.life<=0) {
-            p={118.0f+random.nextFloat()*2.0f,112.0f,0.7f+random.nextFloat()*0.3f,
+            p={119.0f+random.nextFloat()*2.0f,112.0f,0.7f+random.nextFloat()*0.3f,
                0.10f+random.nextFloat()*0.12f,1.5f+random.nextFloat()*2.5f};
             break;
         }
     }
-    wasPlaying=playing;
     repaint();
 }
 void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
@@ -184,7 +185,8 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
         const float down=1.0f-juce::jlimit(0.0f,1.0f,approach);
         const float dx=down*24.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi);
         const float dy=down*29.0f;
-        g.addTransform(juce::AffineTransform::translation(dx,dy));
+        // Scale about the mouthpiece so the small grip stays attached to it.
+        g.addTransform(juce::AffineTransform::scale(0.84f,0.84f,116.0f,111.0f).translated(dx,dy));
         g.drawImage(hand,{0.0f,0.0f,240.0f,180.0f});
         g.restoreState();
     }

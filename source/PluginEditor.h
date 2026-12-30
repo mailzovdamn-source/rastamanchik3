@@ -51,7 +51,7 @@ private:
         juce::Random random;
         float level = 0, approach = 0, phase = 0;
         float cycle = 0, exhale = 0;
-        bool inhaling = false, wasPlaying = false;
+        uint32_t lastRelease = 0;
         int tick = 0;
     };
     void timerCallback() override;

@@ -103,6 +103,8 @@ bool RastamanchikAudioProcessor::isBusesLayoutSupported(const BusesLayout& l) co
 
 void RastamanchikAudioProcessor::prepareToPlay(double sr, int maximumBlockSize)
 {
+    for (auto& channel : heldNotes) channel.fill(0);
+    heldKeyCount.store(0, std::memory_order_relaxed);
     sampleRate = std::isfinite(sr) && sr >= 8000.0 && sr <= 384000.0 ? sr : 44100.0;
     const auto channels = static_cast<juce::uint32>(juce::jlimit(1, 2, getTotalNumOutputChannels()));
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(juce::jmax(1, maximumBlockSize)), channels};
@@ -243,6 +245,23 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     for (auto& v : voices) v.envelope.setParameters(env);
     for (const auto meta : midi) {
         const auto m = meta.getMessage();
+        // Track physical MIDI keys separately from the audio envelope and FX tails.
+        // Counts handle repeated notes and independent MIDI channels.
+        int held = heldKeyCount.load(std::memory_order_relaxed);
+        const int before = held;
+        const int channel = juce::jlimit(0, 15, m.getChannel() - 1);
+        if (m.isAllNotesOff() || m.isAllSoundOff()) {
+            auto& notes = heldNotes[static_cast<size_t>(channel)];
+            for (auto& count : notes) { held -= count; count = 0; }
+        } else if (m.isNoteOn()) {
+            auto& count = heldNotes[static_cast<size_t>(channel)][static_cast<size_t>(juce::jlimit(0, 127, m.getNoteNumber()))];
+            if (count < 65535) { ++count; ++held; }
+        } else if (m.isNoteOff()) {
+            auto& count = heldNotes[static_cast<size_t>(channel)][static_cast<size_t>(juce::jlimit(0, 127, m.getNoteNumber()))];
+            if (count > 0) { --count; --held; }
+        }
+        heldKeyCount.store(held, std::memory_order_relaxed);
+        if (before > 0 && held == 0) releaseSerial.fetch_add(1, std::memory_order_relaxed);
         const int note = juce::jlimit(0, 127, m.getNoteNumber());
         if (m.isAllNotesOff() || m.isAllSoundOff()) {
             gate = false; adsr.reset();

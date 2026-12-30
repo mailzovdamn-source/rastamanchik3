@@ -36,6 +36,8 @@ public:
 
     float getOutputLevel() const noexcept { return outputLevel.load(std::memory_order_relaxed); }
     void copyScopeData(float* destination, int count) const noexcept;
+    bool hasHeldKeys() const noexcept { return heldKeyCount.load(std::memory_order_relaxed) > 0; }
+    uint32_t getReleaseSerial() const noexcept { return releaseSerial.load(std::memory_order_relaxed); }
 
 private:
     static constexpr int totalPresets = 228;
@@ -49,6 +51,9 @@ private:
     std::array<std::atomic<float>, scopeBufferSize> scopeBuffer{};
     std::atomic<uint32_t> scopeWritePosition{0};
     std::atomic<float> outputLevel{0.0f};
+    std::array<std::array<uint16_t, 128>, 16> heldNotes{};
+    std::atomic<int> heldKeyCount{0};
+    std::atomic<uint32_t> releaseSerial{0};
     struct Voice { juce::ADSR envelope; float a = 0, b = 0, sub = 0; int note = -1; uint64_t age = 0; bool held = false; };
     std::array<Voice, 8> voices{};
     uint64_t voiceAge = 0;
