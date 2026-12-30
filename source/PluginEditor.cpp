@@ -142,7 +142,7 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), hud(p),
       keyboard(p.keyboardState,juce::MidiKeyboardComponent::horizontalKeyboard) {
-    setLookAndFeel(&theme); setSize(1120,720); setResizable(false,false);
+    setLookAndFeel(&theme); setResizable(false,false);
     addAndMakeVisible(hud); addAndMakeVisible(keyboard);
     const char* ids[] = {"attack","decay","sustain","release","cutoff","resonance","drive","sub","width","chorus","delay","reverb","master","lfoRate","lfoDepth","cutoff","drive","reverb","width","delay","master"};
     const char* labels[] = {"ATTACK","DECAY","SUSTAIN","RELEASE","CUTOFF","RESONANCE","DRIVE","SUB","WIDTH","CHORUS","DUB DELAY","REVERB","MASTER","LFO RATE","LFO DEPTH","TONE","DRIVE","SPACE","WIDTH","DUB FX","MASTER"};
@@ -170,7 +170,9 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     init.onClick = [this] { selectPreset(0); };
     trip.onClick = [this] { mutate(); }; undoButton.onClick = [this] { undo(); };
     save.onClick = [this] { savePatch(); }; load.onClick = [this] { loadPatch(); };
-    rebuildPresets(); startTimerHz(20);
+    rebuildPresets();
+    setSize(1120,720);
+    startTimerHz(20);
 }
 RastamanchikAudioProcessorEditor::~RastamanchikAudioProcessorEditor() {
     stopTimer(); if (chooser) chooser.reset(); setLookAndFeel(nullptr);
@@ -257,8 +259,12 @@ void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
 void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> area,const std::vector<int>& controls) {
     juce::ignoreUnused(index);
     const int cell=area.getWidth()/juce::jmax(1,(int)controls.size());
-    for (size_t i=0;i<controls.size();++i)
-        knobs[(size_t)controls[i]]->setBounds(area.getX()+(int)i*cell,area.getY(),cell,area.getHeight());
+    for (size_t i=0;i<controls.size();++i) {
+        const int controlIndex = controls[i];
+        if (controlIndex < 0 || static_cast<size_t>(controlIndex) >= knobs.size() || !knobs[static_cast<size_t>(controlIndex)])
+            continue;
+        knobs[static_cast<size_t>(controlIndex)]->setBounds(area.getX()+static_cast<int>(i)*cell,area.getY(),cell,area.getHeight());
+    }
 }
 void RastamanchikAudioProcessorEditor::resized() {
     prev.setBounds(204,7,27,30); patchBox.setBounds(234,7,205,30); next.setBounds(442,7,27,30);
