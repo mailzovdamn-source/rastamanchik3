@@ -47,7 +47,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     p.add(std::make_unique<P>("bendUp", "Pitch Bend Up", 0.0f, 24.0f, 2.0f));
     p.add(std::make_unique<P>("bendDown", "Pitch Bend Down", 0.0f, 24.0f, 2.0f));
     p.add(std::make_unique<C>("detuneCurve", "Detune Curve", juce::StringArray{"Linear", "Exponential", "Super"}, 0));
-    p.add(std::make_unique<P>("masterTune", "Master Tune Hz", 430.0f, 450.0f, 0.01f, 440.0f));
+    p.add(std::make_unique<P>("masterTune", "Master Tune Hz", juce::NormalisableRange<float>(430.0f, 450.0f, 0.01f), 440.0f));
     return p;
 }
 
