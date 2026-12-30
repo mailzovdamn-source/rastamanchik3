@@ -183,7 +183,8 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
         const float dy=down*27.0f + processor.getPoseY() - 3.0f;
         constexpr float gripScale=0.68f;
         const auto gripTransform=juce::AffineTransform::scale(gripScale,gripScale,119.0f,113.0f).translated(dx,dy);
-        const auto wrist=gripTransform.transformedPoint(177.0f,148.0f);
+        const juce::Point<float> wrist{119.0f+(177.0f-119.0f)*gripScale+dx,
+                                       113.0f+(148.0f-113.0f)*gripScale+dy};
         const juce::Point<float> shoulder{177.0f,178.0f};
         juce::Path arm;
         arm.startNewSubPath(shoulder.x-4.0f,shoulder.y+3.0f);
