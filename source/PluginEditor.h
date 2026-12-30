@@ -19,10 +19,12 @@ private:
     {
         Knob(APVTS&, const char* id, const juce::String& caption, juce::Colour accent, int diameter);
         void resized() override;
+        void mouseDown(const juce::MouseEvent&) override;
         juce::Label label;
         juce::Slider slider;
         std::unique_ptr<APVTS::SliderAttachment> attachment;
         int size;
+        bool valueVisible = false;
     };
     class Theme final : public juce::LookAndFeel_V4
     {
@@ -55,6 +57,7 @@ private:
     void placeCard(int index, juce::Rectangle<int> area, const std::vector<int>& controls);
     RastamanchikAudioProcessor& processor;
     std::array<juce::Image, 4> backgrounds;
+    juce::Typeface::Ptr titleFace, bodyFace;
     Theme theme;
     Hud hud;
     juce::MidiKeyboardComponent keyboard;

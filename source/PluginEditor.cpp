@@ -18,6 +18,15 @@ juce::Image asset(const char* name) {
     }
     return {};
 }
+juce::Typeface::Ptr loadFace(const char* name) {
+    for (int i=0;i<BinaryData::namedResourceListSize;++i) {
+        if (juce::String(BinaryData::originalFilenames[i])!=name) continue;
+        int bytes=0;
+        if (const auto* data=BinaryData::getNamedResource(BinaryData::namedResourceList[i],bytes))
+            if (bytes>0) return juce::Typeface::createSystemTypefaceFor(data,static_cast<size_t>(bytes));
+    }
+    return {};
+}
 void imageIn(juce::Graphics& g, const juce::Image& image, juce::Rectangle<float> r, float opacity) {
     if (!image.isValid()) return;
     g.setOpacity(opacity);
@@ -75,15 +84,23 @@ RastamanchikAudioProcessorEditor::Knob::Knob(APVTS& state, const char* id, const
     label.setFont(juce::FontOptions(11.0f).withStyle("Bold"));
     label.setColour(juce::Label::textColourId,ink);
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow,false,64,16);
+    slider.setTextBoxStyle(juce::Slider::NoTextBox,false,64,16);
+    slider.addMouseListener(this, true);
     slider.setColour(juce::Slider::rotarySliderFillColourId,accent);
     slider.setName(caption);
     addAndMakeVisible(label); addAndMakeVisible(slider);
     attachment = std::make_unique<APVTS::SliderAttachment>(state,id,slider);
 }
+void RastamanchikAudioProcessorEditor::Knob::mouseDown(const juce::MouseEvent& e) {
+    if (e.mods.isPopupMenu()) {
+        valueVisible = !valueVisible;
+        slider.setTextBoxStyle(valueVisible ? juce::Slider::TextBoxBelow : juce::Slider::NoTextBox, false, 64, 16);
+        resized(); repaint();
+    }
+}
 void RastamanchikAudioProcessorEditor::Knob::resized() {
     label.setBounds(0,0,getWidth(),16);
-    const int h = size + 17;
+    const int h = size + (valueVisible ? 19 : 4);
     slider.setBounds((getWidth() - (size+8))/2,17,size+8,h);
 }
 RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : processor(p) {
@@ -106,7 +123,7 @@ void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
     }
     if (level > 0.02f && tick % 3 == 0) {
         for (auto& p : puffs) if (p.life <= 0) {
-            p = {0.57f+random.nextFloat()*0.03f,0.58f,0.75f+random.nextFloat()*0.25f}; break;
+            p = {0.69f+random.nextFloat()*0.025f,0.54f,0.75f+random.nextFloat()*0.25f}; break;
         }
     }
     repaint();
@@ -129,12 +146,20 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
         g.setColour(gold); g.setFont(juce::FontOptions(15.0f).withStyle("Bold"));
         g.drawText("RASTA / SIGNAL",r.toNearestInt(),juce::Justification::centred,false);
     }
-    imageIn(g,mascot,{r.getWidth()*0.12f,3.0f,r.getWidth()*0.66f,r.getHeight()-6.0f},1.0f);
-    auto j = juce::Rectangle<float>(r.getWidth()*(0.48f+(1.0f-approach)*0.09f),r.getHeight()*0.52f,r.getWidth()*0.20f,r.getHeight()*0.24f);
-    imageIn(g,joint,j,1.0f);
-    const auto tip=juce::Point<float>(j.getRight()-4.0f,j.getCentreY());
-    g.setColour(juce::Colour(0xffff6d00).withAlpha(0.18f+level*0.7f)); g.fillEllipse(tip.x-7,tip.y-7,14,14);
-    g.setColour(gold.withAlpha(0.2f+level*0.7f)); g.fillEllipse(tip.x-3,tip.y-3,6,6);
+    // The SVG already contains the hand and joint. Move the illustration subtly
+    // with the envelope, and anchor the ember to the SVG's tip (177, 99 / 240, 180).
+    const float artH=juce::jmax(1.0f,r.getHeight()-8.0f);
+    const float artW=artH*(240.0f/180.0f);
+    const float artX=(r.getWidth()-artW)*0.5f;
+    const float artY=4.0f+std::sin(phase)*level*1.8f;
+    const juce::Rectangle<float> art{artX,artY,artW,artH};
+    imageIn(g,mascot,art,1.0f);
+    const auto tip=juce::Point<float>(artX+artW*(177.0f/240.0f),artY+artH*(99.0f/180.0f));
+    const float glow=2.0f+level*10.0f;
+    g.setColour(juce::Colour(0xffff4500).withAlpha(0.12f+level*0.55f));
+    g.fillEllipse(tip.x-glow,tip.y-glow,glow*2,glow*2);
+    g.setColour(gold.withAlpha(0.25f+level*0.70f));
+    g.fillEllipse(tip.x-2.5f,tip.y-2.5f,5.0f,5.0f);
     for (const auto& p : puffs) if (p.life>0) {
         g.setColour(ink.withAlpha(0.22f*p.life));
         g.fillEllipse(p.x*r.getWidth(),p.y*r.getHeight(),3.0f+(1.0f-p.life)*4.0f,3.0f+(1.0f-p.life)*4.0f);
@@ -147,13 +172,16 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     : AudioProcessorEditor(&p), processor(p), hud(p),
       keyboard(p.keyboardState,juce::MidiKeyboardComponent::horizontalKeyboard) {
     backgrounds = {asset("bg_clef.jpg"), asset("bg_rasta.jpg"), asset("bg_rasta2.jpg"), asset("bg_runner.jpg")};
+    titleFace=loadFace("funhouse-unicode.ttf"); if (titleFace==nullptr) titleFace=loadFace("funhouse-unicode.otf");
+    bodyFace=loadFace("new-salum-gothic.ttf"); if (bodyFace==nullptr) bodyFace=loadFace("new-salum-gothic.otf");
     setLookAndFeel(&theme); setResizable(false,false);
     addAndMakeVisible(hud); addAndMakeVisible(keyboard);
     const char* ids[] = {"attack","decay","sustain","release","cutoff","resonance","drive","sub","width","chorus","delay","reverb","master","lfoRate","lfoDepth","cutoff","drive","reverb","width","delay","master"};
     const char* labels[] = {"ATTACK","DECAY","SUSTAIN","RELEASE","CUTOFF","RESONANCE","DRIVE","SUB","WIDTH","CHORUS","DUB DELAY","REVERB","MASTER","LFO RATE","LFO DEPTH","TONE","DRIVE","SPACE","WIDTH","DUB FX","MASTER"};
-    for (int i=0;i<21;++i) {
+    for (size_t i=0;i<std::size(ids);++i) {
         knobs.push_back(std::make_unique<Knob>(p.parameters,ids[i],labels[i],
             i>=15 ? gold : (i<4 ? green : (i==6 ? red : gold)),i>=15 ? 54 : 38));
+        if (bodyFace!=nullptr) knobs.back()->label.setFont(juce::Font(juce::FontOptions(bodyFace).withHeight(11.0f)));
         addAndMakeVisible(*knobs.back());
     }
     voiceBox.addItemList({"MONO", "POLY"}, 1);
@@ -244,25 +272,34 @@ void RastamanchikAudioProcessorEditor::timerCallback() {
 }
 void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
     g.fillAll(bg);
-    for (size_t i=0; i<backgrounds.size(); ++i) {
-        const auto& im=backgrounds[i]; if (im.isValid()) { g.setOpacity(0.06f); g.drawImageWithin(im,static_cast<int>(i)*280,44,280,594,juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
+    for (size_t i=0;i<backgrounds.size();++i) {
+        if (!backgrounds[i].isValid()) continue;
+        g.setOpacity(0.22f);
+        g.drawImageWithin(backgrounds[i],static_cast<int>(i)*280,0,280,720,
+                          juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+        g.setOpacity(1.0f);
     }
-    auto panel=[&g](juce::Rectangle<float> r,const juce::String& title,juce::Colour accent) {
-        g.setColour(card); g.fillRoundedRectangle(r,5.0f); g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),5.0f,1.0f);
-        g.setColour(accent); g.setFont(juce::FontOptions(11.0f).withStyle("Bold"));
-        g.drawText(title,(int)r.getX()+10,(int)r.getY()+4,(int)r.getWidth()-20,18,juce::Justification::centredLeft); };
+    auto panel=[&](juce::Rectangle<float> r,const juce::String& title,juce::Colour accent) {
+        g.setColour(card.withAlpha(0.68f)); g.fillRoundedRectangle(r,5.0f);
+        g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),5.0f,1.0f);
+        g.setColour(accent);
+        g.setFont(bodyFace!=nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(11.0f)) : juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
+        g.drawText(title,(int)r.getX()+10,(int)r.getY()+4,(int)r.getWidth()-20,18,juce::Justification::centredLeft);
+    };
     panel({0,0,1120,44},"",gold);
-    g.setColour(gold); g.setFont(juce::FontOptions(20.0f).withStyle("Bold"));
-    g.drawText("RASTAMANCHIK",12,0,190,44,juce::Justification::centredLeft);
-    panel({12,52,318,167},"MACROS / A",gold); panel({790,52,318,167},"MACROS / B",green);
+    g.setColour(gold);
+    g.setFont(titleFace!=nullptr ? juce::Font(juce::FontOptions(titleFace).withHeight(23.0f)) : juce::Font(juce::FontOptions(20.0f).withStyle("Bold")));
+    g.drawText("RASTAMANCHIK",12,0,190,44,juce::Justification::centredLeft,true);
+    panel({12,52,535,167},"MACROS / A",gold); panel({559,52,549,167},"MACROS / B",green);
     panel({12,229,1096,194},"01 / SYNTHESIS",gold);
     panel({12,433,1096,194},"02 / MODULATION & FX",green);
     panel({12,635,1096,81},"",gold);
-    const char* titles[]={"AMP ENV","FILTER","TONE SHAPER","OSCILLATOR","LFO","CHORUS","DUB DELAY","REVERB"};
-    for (int i=0;i<8;++i) {
-        const int x=20+(i%4)*272, y=i<4 ? 253 : 457;
-        panel({(float)x,(float)y,264, i<4 ? 162.0f : 162.0f},titles[i],i<4 ? gold : green);
-    }
+    panel({20,253,230,162},"AMP ENV",gold);
+    panel({258,253,142,162},"FILTER",gold);
+    panel({408,253,142,162},"TONE SHAPER",gold);
+    panel({846,253,258,162},"OSCILLATOR",gold);
+    const char* titles[]={"REVERB / MASTER","LFO","CHORUS","DUB DELAY"};
+    for (int i=0;i<4;++i) panel({(float)(20+i*272),457,264,162},titles[i],green);
 }
 void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> area,const std::vector<int>& controls) {
     juce::ignoreUnused(index);
@@ -279,17 +316,18 @@ void RastamanchikAudioProcessorEditor::resized() {
     prev.setBounds(204,7,27,30); patchBox.setBounds(234,7,205,30); next.setBounds(442,7,27,30);
     categoryBox.setBounds(475,7,130,30); save.setBounds(610,7,54,30); init.setBounds(668,7,48,30);
     load.setBounds(720,7,50,30); trip.setBounds(778,7,145,30); undoButton.setBounds(929,7,64,30);
-    placeCard(0,{20,84,302,124},{15,16,17});
-    placeCard(0,{798,84,302,124},{18,19,20});
-    hud.setBounds(340,52,440,167);
-    placeCard(0,{24,275,252,130},{0,1,2,3});
-    placeCard(1,{296,275,252,130},{4,5});
-    placeCard(2,{568,275,252,130},{6,7,8});
-    waveBox.setBounds(851,296,222,30);
-    placeCard(4,{296,480,252,108},{13,14});
-    placeCard(5,{568,480,252,108},{9});
-    placeCard(6,{840,480,252,108},{10});
-    placeCard(7,{24,480,252,108},{11,12});
+    placeCard(0,{24,88,510,122},{15,16,17});
+    placeCard(0,{570,88,526,122},{18,19,20});
+    hud.setBounds(558,253,280,162);
+    placeCard(0,{26,275,218,130},{0,1,2,3});
+    placeCard(1,{263,275,132,130},{4,5});
+    placeCard(2,{413,275,132,130},{6});
+    waveBox.setBounds(858,282,226,30);
+    placeCard(3,{848,315,246,92},{7,8});
+    placeCard(4,{24,480,252,108},{11,12});
+    placeCard(5,{296,480,252,108},{13,14});
+    placeCard(6,{568,480,252,108},{9});
+    placeCard(7,{840,480,252,108},{10});
     chorusOn.setBounds(641,591,104,22); delayOn.setBounds(913,591,104,22); reverbOn.setBounds(95,591,104,22);
     keyboard.setBounds(20,639,1080,74);
 }
