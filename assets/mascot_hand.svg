@@ -7,11 +7,11 @@
 <path fill="#b97750" d="M165 136Q170 133 174 139L177 144Q178 147 175 148Q172 148 169 144L165 142Z"/>
 <path fill="#ad6945" d="M161 138Q165 136 169 142L171 146Q172 149 169 150Q166 150 163 146L160 143Z"/>
 <!-- Tapered rolled paper, with seam and flecks at the open end. -->
-<path fill="#d9be87" d="M115 109Q132 111 151 117L156 120 153 126Q132 118 115 113Z"/>
-<path fill="#f0dca8" stroke="none" d="M117 110Q135 112 152 119L151 121Q132 115 117 112Z"/>
-<path fill="none" stroke="#9a784d" stroke-width="0.8" d="M126 112L130 117M136 114L140 121M146 117L150 124"/>
-<path fill="#536337" d="M152 119Q158 119 158 123L153 126 151 124Z"/>
-<path fill="#a95736" stroke="#683c28" stroke-width="0.8" d="M156 120L159 122 156 125 153 123Z"/>
+<path fill="#d9be87" d="M119 111Q132 114 146 120L150 123 147 127Q133 120 118 115Z"/>
+<path fill="#f0dca8" stroke="none" d="M120 112Q134 115 146 121L146 123Q133 117 120 114Z"/>
+<path fill="none" stroke="#9a784d" stroke-width="0.8" d="M127 114L130 119M137 117L140 123M145 120L147 125"/>
+<path fill="#536337" d="M146 120Q152 120 152 124L147 127 145 125Z"/>
+<path fill="#a95736" stroke="#683c28" stroke-width="0.8" d="M150 121L153 123 150 126 147 124Z"/>
 <!-- Index above paper, thumb beneath, with visible contact. -->
 <path fill="#c58254" d="M173 138Q168 134 164 129L157 122Q154 119 151 120Q149 121 151 124L157 130 162 138Q166 143 170 144Z"/>
 <path fill="#ad6945" d="M166 144Q160 142 156 137L150 130Q148 127 150 125Q152 123 155 126L161 131Q164 130 167 135Z"/>
