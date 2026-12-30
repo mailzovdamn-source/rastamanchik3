@@ -43,7 +43,7 @@ public:
     uint32_t getReleaseSerial() const noexcept { return releaseSerial.load(std::memory_order_relaxed); }
 
 private:
-    static constexpr int totalPresets = 228;
+    static constexpr int totalPresets = 67;
     static constexpr int scopeBufferSize = 256;
     static const std::array<const char*, 28>& parameterIds() noexcept;
     static float finiteOr(float value, float fallback) noexcept;

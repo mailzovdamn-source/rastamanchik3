@@ -414,17 +414,33 @@ void RastamanchikAudioProcessorEditor::showChaos()
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Chaos>(*this),diceButton.getScreenBounds(),nullptr);
 }
-void RastamanchikAudioProcessorEditor::mutate(int mode) {
+void RastamanchikAudioProcessorEditor::mutate(int mode)
+{
     history.push_back(processor.parameters.copyState());
     if (history.size()>16) history.erase(history.begin());
-    const std::array<const char*,9> ids{"cutoff","resonance","drive","sub","width","chorus","delay","reverb","lfoDepth"};
-    for (const auto* id : ids) if (auto* p=processor.parameters.getParameter(id)) {
-        const float delta=(random.nextFloat()-0.5f)*(mode==2 ? 1.0f : mode==1 ? 0.55f : 0.20f);
-        p->beginChangeGesture(); p->setValueNotifyingHost(juce::jlimit(0.0f,1.0f,p->getValue()+delta+(juce::String(id)=="delay" ? 0.12f : 0.0f))); p->endChangeGesture();
+    auto set=[this](const char* id,float value) {
+        if (auto* p=processor.parameters.getParameter(id)) {
+            const auto& range=p->getNormalisableRange();
+            p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1(juce::jlimit(range.start,range.end,value))); p->endChangeGesture();
+        }
+    };
+    auto change=[this,&set](const char* id,float amount) {
+        if (auto* p=processor.parameters.getParameter(id)) {
+            const float n=juce::jlimit(0.0f,1.0f,p->getValue()+(random.nextFloat()*2.0f-1.0f)*amount);
+            set(id,p->convertFrom0to1(n));
+        }
+    };
+    if (mode<2) {
+        const float amount=mode==0 ? 0.15f+random.nextFloat()*0.15f : 0.35f;
+        for (const auto* id : {"cutoff","detuneRange","lfoDepth","delay","reverb"}) change(id,amount);
+        if (mode==1) { set("delayOn",1); set("reverbOn",1); change("lfoRate",0.3f); }
+    } else {
+        for (const auto* id : {"cutoff","resonance","drive","sub","width","chorus","delay","reverb","lfoRate","lfoDepth","detuneRange","unisonWidth"})
+            change(id,0.6f+random.nextFloat()*0.4f);
+        set("resonance",0.65f+random.nextFloat()*0.5f); set("drive",0.55f+random.nextFloat()*0.4f);
+        set("lfoDepth",0.65f+random.nextFloat()*0.35f); set("chorusOn",1); set("delayOn",1); set("reverbOn",1);
     }
-    for (const auto* id : {"chorusOn","delayOn","reverbOn"}) if (auto* p=processor.parameters.getParameter(id)) {
-        p->beginChangeGesture(); p->setValueNotifyingHost(1.0f); p->endChangeGesture();
-    }
+    // Leave master unchanged; wet controls remain bounded to the existing engine ranges.
 }
 void RastamanchikAudioProcessorEditor::undo() {
     if (history.empty()) return;
@@ -481,8 +497,9 @@ void RastamanchikAudioProcessorEditor::showPoseControls()
 }
 juce::String RastamanchikAudioProcessorEditor::presetTag(int i) const
 {
-    static const juce::StringArray tags{"LEAD","SYNTH","BASS","GUITAR FX","DUB FX","TRIP","KEYS","SFX"};
-    return tags[(juce::jmax(0,i)/16)%tags.size()];
+    if (processor.getNumPrograms()<=0) return {};
+    const auto name=processor.getProgramName(juce::jlimit(0,processor.getNumPrograms()-1,i));
+    return name.upToFirstOccurrenceOf(" / ",false,false);
 }
 void RastamanchikAudioProcessorEditor::refreshHeader()
 {
@@ -525,7 +542,7 @@ void RastamanchikAudioProcessorEditor::showBrowser()
         ~Browser() override { list.setModel(nullptr); }
         void rebuild() {
             rows.clear(); auto q=search.getText().trim();
-            const juce::String normalized=tag=="LEADS" ? "LEAD" : tag=="SYNTHS" ? "SYNTH" : tag;
+            const juce::String normalized=tag=="GUITAR FX" ? "GUITAR FX" : tag;
             for (int i=0;i<e.processor.getNumPrograms();++i) {
                 if (tag=="FAV" && !e.favourites.contains(juce::String(i))) continue;
                 if (tag!="ALL" && tag!="FAV" && e.presetTag(i)!=normalized) continue;
