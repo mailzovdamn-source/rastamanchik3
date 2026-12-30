@@ -125,61 +125,67 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
     startTimerHz(45);
 }
 void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
-    const float target = juce::jlimit(0.0f,1.0f,processor.getOutputLevel());
-    level += (target-level)*0.22f;
-    approach += ((level > 0.012f ? 1.0f : 0.0f)-approach)*0.10f;
-    phase = std::fmod(phase+0.12f,juce::MathConstants<float>::twoPi);
-    ++tick;
-    for (auto& p : puffs) {
-        if (p.life > 0) { p.life -= 0.024f; p.y -= 0.012f; p.x += std::sin(phase+p.y*9.0f)*0.002f; }
+    const float target=juce::jlimit(0.0f,1.0f,processor.getOutputLevel());
+    level+=(target-level)*(target>level ? 0.22f : 0.07f);
+    approach+=((level>0.012f ? 1.0f : 0.0f)-approach)*0.10f;
+    phase=std::fmod(phase+0.10f,juce::MathConstants<float>::twoPi);
+    tick=(tick+1)%3600;
+    for (auto& p:puffs) if (p.life>0.0f) {
+        p.life-=0.018f; p.y-=0.006f+p.radius*0.001f;
+        p.x+=p.drift+std::sin(phase+p.y*12.0f)*0.0015f;
+        p.radius+=0.035f;
     }
-    if (level > 0.02f && tick % 3 == 0) {
-        for (auto& p : puffs) if (p.life <= 0) {
-            p = {0.69f+random.nextFloat()*0.025f,0.54f,0.75f+random.nextFloat()*0.25f}; break;
+    if (tick % (level>0.02f ? 2 : 12)==0) {
+        for (auto& p:puffs) if (p.life<=0.0f) {
+            p={0.5f+0.37f*(1.0f-approach*0.04f),0.55f,0.65f+random.nextFloat()*0.35f,
+               (random.nextFloat()-0.5f)*0.0025f,1.5f+random.nextFloat()*(2.5f+level*4.0f)};
+            break;
         }
     }
     repaint();
 }
 void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
-    auto r = getLocalBounds().toFloat();
+    const auto r=getLocalBounds().toFloat();
     g.setColour(card); g.fillRoundedRectangle(r,7.0f);
     g.saveState();
     juce::Path clip; clip.addRoundedRectangle(r.reduced(1.0f),7.0f); g.reduceClipRegion(clip);
-    imageIn(g,sun,r.reduced(5.0f),0.12f);
-    juce::Path wave;
-    for (int i=0;i<130;++i) {
-        const float t=(float)i/129.0f;
-        const float x=8.0f+t*(r.getWidth()-16.0f);
-        const float y=r.getHeight()*0.55f + std::sin(t*20.0f+phase)*(2.0f+level*22.0f)*std::sin(t*juce::MathConstants<float>::pi);
-        if (i==0) wave.startNewSubPath(x,y); else wave.lineTo(x,y);
+    // Draw the backdrop on the exact same pixel-aligned rectangle as the HUD.
+    if (sun.isValid()) {
+        g.setOpacity(0.14f);
+        g.drawImageWithin(sun,0,0,getWidth(),getHeight(),juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+        g.setOpacity(1.0f);
     }
-    g.setColour(green.withAlpha(0.65f)); g.strokePath(wave,juce::PathStrokeType(1.5f));
-    if (!mascot.isValid()) {
-        g.setColour(gold); g.setFont(juce::FontOptions(15.0f).withStyle("Bold"));
-        g.drawText("RASTA / SIGNAL",r.toNearestInt(),juce::Justification::centred,false);
-    }
-    // The SVG already contains the hand and joint. Move the illustration subtly
-    // with the envelope, and anchor the ember to the SVG's tip (177, 99 / 240, 180).
     const float artH=juce::jmax(1.0f,r.getHeight()-8.0f);
     const float artW=artH*(240.0f/180.0f);
-    const float artX=(r.getWidth()-artW)*0.5f;
-    const float artY=4.0f+std::sin(phase)*level*1.8f;
+    const float artX=std::round((r.getWidth()-artW)*0.5f);
+    // A level, pixel-aligned stage underneath the mascot.
+    const float floorY=std::round(r.getBottom()-12.0f);
+    g.setColour(juce::Colour(0xff101316).withAlpha(0.82f));
+    g.fillRect(1.0f,floorY,r.getWidth()-2.0f,r.getBottom()-floorY);
+    g.setColour(gold.withAlpha(0.36f));
+    g.drawHorizontalLine(static_cast<int>(floorY),1.0f,r.getWidth()-1.0f);
+    const float artY=std::round(floorY-artH+3.0f);
     const juce::Rectangle<float> art{artX,artY,artW,artH};
     imageIn(g,mascot,art,1.0f);
     const auto tip=juce::Point<float>(artX+artW*(177.0f/240.0f),artY+artH*(99.0f/180.0f));
-    const float glow=2.0f+level*10.0f;
+    const float glow=2.0f+level*8.0f;
     g.setColour(juce::Colour(0xffff4500).withAlpha(0.12f+level*0.55f));
     g.fillEllipse(tip.x-glow,tip.y-glow,glow*2,glow*2);
     g.setColour(gold.withAlpha(0.25f+level*0.70f));
     g.fillEllipse(tip.x-2.5f,tip.y-2.5f,5.0f,5.0f);
-    for (const auto& p : puffs) if (p.life>0) {
-        g.setColour(ink.withAlpha(0.22f*p.life));
-        g.fillEllipse(p.x*r.getWidth(),p.y*r.getHeight(),3.0f+(1.0f-p.life)*4.0f,3.0f+(1.0f-p.life)*4.0f);
+    // Soft overlapping puffs instead of hard SVG strokes. Spawn at the actual tip.
+    for (const auto& p:puffs) if (p.life>0.0f) {
+        const float age=1.0f-juce::jlimit(0.0f,1.0f,p.life);
+        const float x=tip.x+(p.x-0.87f)*r.getWidth()+std::sin(phase+p.y*8.0f)*age*5.0f;
+        const float y=tip.y-(0.55f-p.y)*r.getHeight();
+        const float radius=p.radius*(0.75f+age);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xffe0e4e6).withAlpha(0.23f*p.life),x,y,
+            juce::Colour(0xffc4cbd0).withAlpha(0.0f),x+radius,y,true));
+        g.fillEllipse(x-radius,y-radius,radius*2.0f,radius*2.0f);
     }
     imageIn(g,badge,{r.getRight()-66.0f,5.0f,60.0f,27.0f},0.9f);
     g.restoreState(); g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),7.0f,1.0f);
 }
-
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), hud(p),
       keyboard(p.keyboardState,juce::MidiKeyboardComponent::horizontalKeyboard) {

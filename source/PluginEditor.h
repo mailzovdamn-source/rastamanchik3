@@ -46,8 +46,8 @@ private:
         void timerCallback() override;
         RastamanchikAudioProcessor& processor;
         juce::Image mascot, joint, sun, badge;
-        struct Puff { float x = 0, y = 0, life = 0; };
-        std::array<Puff, 24> puffs{};
+        struct Puff { float x = 0, y = 0, life = 0, drift = 0, radius = 0; };
+        std::array<Puff, 64> puffs{};
         juce::Random random;
         float level = 0, approach = 0, phase = 0;
         int tick = 0;
