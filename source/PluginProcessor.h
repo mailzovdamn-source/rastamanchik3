@@ -36,6 +36,9 @@ public:
 
     float getOutputLevel() const noexcept { return outputLevel.load(std::memory_order_relaxed); }
     void copyScopeData(float* destination, int count) const noexcept;
+    float getPoseX() const noexcept { return poseX.load(std::memory_order_relaxed); }
+    float getPoseY() const noexcept { return poseY.load(std::memory_order_relaxed); }
+    void setPose(float x, float y) noexcept { poseX.store(juce::jlimit(-35.0f,35.0f,x)); poseY.store(juce::jlimit(-35.0f,35.0f,y)); }
     bool hasHeldKeys() const noexcept { return heldKeyCount.load(std::memory_order_relaxed) > 0; }
     uint32_t getReleaseSerial() const noexcept { return releaseSerial.load(std::memory_order_relaxed); }
 
@@ -51,6 +54,7 @@ private:
     std::array<std::atomic<float>, scopeBufferSize> scopeBuffer{};
     std::atomic<uint32_t> scopeWritePosition{0};
     std::atomic<float> outputLevel{0.0f};
+    std::atomic<float> poseX{0}, poseY{0};
     std::array<std::array<uint16_t, 128>, 16> heldNotes{};
     std::atomic<int> heldKeyCount{0};
     std::atomic<uint32_t> releaseSerial{0};

@@ -42,6 +42,9 @@ private:
     public:
         explicit Hud(RastamanchikAudioProcessor&);
         void paint(juce::Graphics&) override;
+        void setPoseOffset(float x, float y) { processor.setPose(x,y); repaint(); }
+        float getPoseX() const noexcept { return processor.getPoseX(); }
+        float getPoseY() const noexcept { return processor.getPoseY(); }
     private:
         void timerCallback() override;
         RastamanchikAudioProcessor& processor;
@@ -51,6 +54,7 @@ private:
         juce::Random random;
         float level = 0, approach = 0, phase = 0;
         float cycle = 0, exhale = 0;
+
         uint32_t lastRelease = 0;
         int tick = 0;
     };
@@ -70,6 +74,8 @@ private:
     juce::MidiKeyboardComponent keyboard;
     juce::ComboBox patchBox, categoryBox, waveBox, voiceBox;
     std::unique_ptr<APVTS::ComboBoxAttachment> voiceAttachment;
+    juce::TextButton poseButton{"POSE"};
+    void showPoseControls();
     juce::TextButton prev{"<"}, next{">"}, save{"SAVE"}, init{"INIT"}, trip{"TRIP / MUTATE"}, undoButton{"UNDO"}, load{"LOAD"};
     juce::ToggleButton chorusOn{"ON"}, delayOn{"ON"}, reverbOn{"ON"};
     std::vector<std::unique_ptr<Knob>> knobs;

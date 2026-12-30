@@ -178,8 +178,8 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     // only the paper mouthpiece touches the original lip contour at (115,111).
     if (hand.isValid()) {
         const float down=1.0f-juce::jlimit(0.0f,1.0f,approach);
-        const float dx=down*27.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi);
-        const float dy=down*33.0f;
+        const float dx=down*27.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi) + processor.getPoseX();
+        const float dy=down*33.0f + processor.getPoseY();
         const juce::Point<float> wrist{174.0f+dx,148.0f+dy};
         const juce::Point<float> shoulder{169.0f,176.0f};
         // A tapered forearm connects the moving wrist to the fixed shoulder.
@@ -214,6 +214,8 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     titleFace=loadFace("funhouse-unicode.ttf"); if (titleFace==nullptr) titleFace=loadFace("funhouse-unicode.otf");
     bodyFace=loadFace("new-salum-gothic.ttf"); if (bodyFace==nullptr) bodyFace=loadFace("new-salum-gothic.otf");
     theme.bodyFace=bodyFace;
+    addAndMakeVisible(poseButton);
+    poseButton.onClick=[this] { showPoseControls(); };
     setLookAndFeel(&theme); setResizable(false,false);
     addAndMakeVisible(hud); addAndMakeVisible(keyboard);
     const char* ids[] = {"attack","decay","sustain","release","cutoff","resonance","drive","sub","width","chorus","delay","reverb","master","lfoRate","lfoDepth","cutoff","drive","reverb","width","delay","master"};
@@ -304,6 +306,39 @@ void RastamanchikAudioProcessorEditor::loadPatch() {
                 safe->history.push_back(safe->processor.parameters.copyState());
                 safe->processor.applyStateSafely(juce::ValueTree::fromXml(*xml)); } });
 }
+void RastamanchikAudioProcessorEditor::showPoseControls()
+{
+    struct PosePanel final : juce::Component
+    {
+        juce::Component::SafePointer<Hud> hud;
+        juce::Slider x, y;
+        juce::Label title{"", "HAND POSITION"}, xLabel{"", "LEFT / RIGHT"}, yLabel{"", "UP / DOWN"};
+        juce::TextButton reset{"RESET"};
+        explicit PosePanel(Hud& h) : hud(&h)
+        {
+            for (auto* l : {&title, &xLabel, &yLabel}) { l->setColour(juce::Label::textColourId, ink); addAndMakeVisible(*l); }
+            for (auto* slider : {&x, &y}) {
+                slider->setSliderStyle(juce::Slider::LinearHorizontal);
+                slider->setTextBoxStyle(juce::Slider::TextBoxRight,false,52,22);
+                slider->setRange(-35.0,35.0,0.5);
+                addAndMakeVisible(*slider);
+            }
+            x.setValue(hud->getPoseX(),juce::dontSendNotification);
+            y.setValue(hud->getPoseY(),juce::dontSendNotification);
+            auto update=[this] { if (hud != nullptr) hud->setPoseOffset(static_cast<float>(x.getValue()),static_cast<float>(y.getValue())); };
+            x.onValueChange=update; y.onValueChange=update;
+            reset.onClick=[this] { x.setValue(0); y.setValue(0); };
+            addAndMakeVisible(reset); setSize(300,150);
+        }
+        void paint(juce::Graphics& g) override { g.fillAll(card); }
+        void resized() override {
+            title.setBounds(12,5,270,24); xLabel.setBounds(12,31,110,18); x.setBounds(12,49,276,26);
+            yLabel.setBounds(12,76,110,18); y.setBounds(12,94,276,26); reset.setBounds(206,123,82,23);
+        }
+    };
+    auto panel=std::make_unique<PosePanel>(hud);
+    juce::CallOutBox::launchAsynchronously(std::move(panel),poseButton.getScreenBounds(),nullptr);
+}
 void RastamanchikAudioProcessorEditor::timerCallback() {
     const int current=processor.getCurrentProgram();
     if (patchBox.getSelectedId()!=current+1 && std::find(visiblePrograms.begin(),visiblePrograms.end(),current)!=visiblePrograms.end())
@@ -353,6 +388,7 @@ void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> 
 }
 void RastamanchikAudioProcessorEditor::resized() {
     voiceBox.setBounds(998,7,110,30);
+    poseButton.setBounds(712,185,68,27);
     prev.setBounds(204,7,27,30); patchBox.setBounds(234,7,205,30); next.setBounds(442,7,27,30);
     categoryBox.setBounds(475,7,130,30); save.setBounds(610,7,54,30); init.setBounds(668,7,48,30);
     load.setBounds(720,7,50,30); trip.setBounds(778,7,145,30); undoButton.setBounds(929,7,64,30);

@@ -198,6 +198,8 @@ void RastamanchikAudioProcessor::getStateInformation(juce::MemoryBlock& destinat
     try {
         auto state = parameters.copyState();
         state.setProperty("presetIndex", getCurrentProgram(), nullptr);
+        state.setProperty("hudPoseX", getPoseX(), nullptr);
+        state.setProperty("hudPoseY", getPoseY(), nullptr);
         if (auto xml = state.createXml()) {
             juce::MemoryBlock result;
             copyXmlToBinary(*xml, result);
@@ -215,7 +217,12 @@ void RastamanchikAudioProcessor::setStateInformation(const void* data, int sizeI
         const auto xmlState = getXmlFromBinary(data, sizeInBytes);
         if (xmlState == nullptr || !xmlState->hasTagName(parameters.state.getType())) return;
         const auto state = juce::ValueTree::fromXml(*xmlState);
-        if (state.isValid()) applyStateSafely(state);
+        if (state.isValid()) {
+            applyStateSafely(state);
+            const float x=static_cast<float>(state.getProperty("hudPoseX",0.0));
+            const float y=static_cast<float>(state.getProperty("hudPoseY",0.0));
+            setPose(std::isfinite(x) ? x : 0.0f, std::isfinite(y) ? y : 0.0f);
+        }
     } catch (...) {
         // Keep the existing safe values if the state is malformed.
     }
