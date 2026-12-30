@@ -139,9 +139,10 @@ void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
         if (cycle>=1.0f) cycle=playing ? 0.001f : 0.0f;
     }
     auto smooth=[](float x) { x=juce::jlimit(0.0f,1.0f,x); return x*x*(3.0f-2.0f*x); };
-    const float desired=cycle>0 ? smooth(cycle/0.28f)*(1.0f-smooth((cycle-0.48f)/0.24f)) : 0.0f;
-    approach+=(desired-approach)*0.26f;
-    exhale=cycle>0 ? smooth((cycle-0.65f)/0.10f)*(1.0f-smooth((cycle-0.86f)/0.14f)) : 0.0f;
+    // Move up, hold the mouth end at the lips for the inhale, then lower.
+    const float desired=cycle>0 ? smooth(cycle/0.30f)*(1.0f-smooth((cycle-0.53f)/0.25f)) : 0.0f;
+    approach=desired;
+    exhale=cycle>0 ? smooth((cycle-0.76f)/0.09f)*(1.0f-smooth((cycle-0.90f)/0.10f)) : 0.0f;
     phase=std::fmod(phase+0.10f,juce::MathConstants<float>::twoPi);
     tick=(tick+1)%3600;
     for (auto& p:puffs) if (p.life>0) {
@@ -175,11 +176,13 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     g.saveState();
     g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
     if (mascot.isValid()) g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
-    // Rotate the hand and cigarette as one layer about the shoulder.
+    // At full approach the cigarette's mouth end (113, 110) meets the lips.
+    // In rest position the whole hand is lower; its wrist extends below the stage.
     if (hand.isValid()) {
         g.saveState();
-        const float angle=(1.0f-approach)*0.42f;
-        g.addTransform(juce::AffineTransform::rotation(angle,154.0f,174.0f));
+        const float lowered=1.0f-approach;
+        g.addTransform(juce::AffineTransform::rotation(lowered*0.12f,154.0f,174.0f)
+                           .translated(lowered*18.0f,lowered*35.0f));
         g.drawImage(hand,{0.0f,0.0f,240.0f,180.0f});
         g.restoreState();
     }
