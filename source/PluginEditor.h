@@ -60,9 +60,13 @@ private:
         int tick = 0;
     };
     void timerCallback() override;
+    bool keyPressed(const juce::KeyPress&) override;
+    void changeVoiceMode();
+    void showChaos();
+    void saveFavourite();
     void rebuildPresets();
     void selectPreset(int);
-    void mutate();
+    void mutate(int mode = 0);
     void undo();
     void savePatch();
     void loadPatch();
@@ -72,9 +76,17 @@ private:
     juce::Typeface::Ptr titleFace, bodyFace;
     Theme theme;
     Hud hud;
-    juce::MidiKeyboardComponent keyboard;
-    juce::ComboBox patchBox, categoryBox, waveBox, voiceBox;
-    std::unique_ptr<APVTS::ComboBoxAttachment> voiceAttachment;
+    class Piano final : public juce::MidiKeyboardComponent
+    {
+    public:
+        explicit Piano(juce::MidiKeyboardState& state) : MidiKeyboardComponent(state, horizontalKeyboard) {}
+        void drawWhiteNote(int, juce::Graphics&, juce::Rectangle<float>, bool, bool, const juce::Colour&, const juce::Colour&) override;
+        void drawBlackNote(int, juce::Graphics&, juce::Rectangle<float>, bool, bool, const juce::Colour&) override;
+    };
+    Piano keyboard;
+    juce::ComboBox patchBox, categoryBox, waveBox;
+    juce::TextButton voiceButton{"MONO"};
+
     juce::TextButton poseButton{"POSE"};
     void showPoseControls();
     void showBrowser();

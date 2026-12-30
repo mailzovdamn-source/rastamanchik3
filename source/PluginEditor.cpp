@@ -242,7 +242,7 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
 }
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), hud(p),
-      keyboard(p.keyboardState,juce::MidiKeyboardComponent::horizontalKeyboard) {
+      keyboard(p.keyboardState) {
     backgrounds = {asset("bg_clef.jpg"), asset("bg_rasta.jpg"), asset("bg_rasta2.jpg"), asset("bg_runner.jpg")};
     titleFace=loadFace("funhouse-unicode.ttf"); if (titleFace==nullptr) titleFace=loadFace("funhouse-unicode.otf");
     bodyFace=loadFace("new-salum-gothic.ttf"); if (bodyFace==nullptr) bodyFace=loadFace("new-salum-gothic.otf");
@@ -254,7 +254,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     if (auto* props=uiProperties.getUserSettings()) favourites.addTokens(props->getValue("favourites"),";","");
     addAndMakeVisible(browserButton); addAndMakeVisible(favouriteButton); addAndMakeVisible(diceButton); addAndMakeVisible(settingsButton);
     browserButton.onClick=[this] { showBrowser(); }; favouriteButton.onClick=[this] { toggleFavourite(); };
-    diceButton.onClick=[this] { mutate(); }; settingsButton.onClick=[this] { showSettings(); };
+    diceButton.onClick=[this] { showChaos(); }; settingsButton.onClick=[this] { showSettings(); };
     addAndMakeVisible(poseButton);
     poseButton.onClick=[this] { showPoseControls(); };
     setLookAndFeel(&theme); setResizable(false,false);
@@ -267,9 +267,11 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
         if (bodyFace!=nullptr) knobs.back()->label.setFont(juce::Font(juce::FontOptions(bodyFace).withHeight(11.0f)));
         addAndMakeVisible(*knobs.back());
     }
-    voiceBox.addItemList({"MONO", "POLY"}, 1);
-    voiceAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.parameters,"voiceMode",voiceBox);
-    addAndMakeVisible(voiceBox);
+    addAndMakeVisible(voiceButton);
+    voiceButton.onClick=[this] { changeVoiceMode(); };
+    setWantsKeyboardFocus(true);
+    addKeyListener(this);
+    keyboard.setKeyPressesToPassThrough(true);
     waveBox.addItemList({"SAW","PULSE","TRIANGLE","SINE"},1);
     waveAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.parameters,"wave",waveBox);
     addAndMakeVisible(waveBox);
@@ -277,7 +279,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     categoryBox.setSelectedId(1,juce::dontSendNotification);
     categoryBox.onChange = [this] { rebuildPresets(); };
     patchBox.onChange = [this] { selectPreset(patchBox.getSelectedId()-1); };
-    for (auto* c : std::array<juce::Component*,7>{&browserButton,&prev,&next,&save,&init,&undoButton,&chorusOn}) addAndMakeVisible(*c);
+    for (auto* c : std::array<juce::Component*,4>{&browserButton,&prev,&next,&chorusOn}) addAndMakeVisible(*c);
     addAndMakeVisible(delayOn); addAndMakeVisible(reverbOn);
     fxAttachments[0] = std::make_unique<APVTS::ButtonAttachment>(p.parameters,"chorusOn",chorusOn);
     fxAttachments[1] = std::make_unique<APVTS::ButtonAttachment>(p.parameters,"delayOn",delayOn);
@@ -294,7 +296,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     startTimerHz(20);
 }
 RastamanchikAudioProcessorEditor::~RastamanchikAudioProcessorEditor() {
-    stopTimer(); if (chooser) chooser.reset(); setLookAndFeel(nullptr);
+    stopTimer(); removeKeyListener(this); if (chooser) chooser.reset(); setLookAndFeel(nullptr);
 }
 void RastamanchikAudioProcessorEditor::rebuildPresets() {
     patchBox.clear(juce::dontSendNotification); visiblePrograms.clear();
@@ -315,12 +317,64 @@ void RastamanchikAudioProcessorEditor::selectPreset(int i) {
         patchBox.setSelectedId(i+1,juce::dontSendNotification);
     }
 }
-void RastamanchikAudioProcessorEditor::mutate() {
+void RastamanchikAudioProcessorEditor::Piano::drawWhiteNote(int note,juce::Graphics& g,juce::Rectangle<float> r,bool down,bool over,const juce::Colour& line,const juce::Colour& text)
+{
+    const auto top=down ? juce::Colour(0xffe7b741) : over ? juce::Colour(0xfff4e5b7) : juce::Colour(0xffeee9dc);
+    g.setGradientFill(juce::ColourGradient(top,r.getX(),r.getY(),juce::Colour(0xffb5ad99),r.getX(),r.getBottom(),false)); g.fillRect(r);
+    g.setColour(line.withAlpha(0.7f)); g.drawLine(r.getRight()-0.5f,r.getY(),r.getRight()-0.5f,r.getBottom(),1.0f);
+    g.setColour(juce::Colours::white.withAlpha(0.6f)); g.drawLine(r.getX()+1,r.getBottom()-3,r.getRight()-1,r.getBottom()-3,1);
+    juce::ignoreUnused(text);
+    if (note%12==0) { g.setColour(juce::Colour(0xff37342c)); g.setFont(9.0f); g.drawText("C"+juce::String(note/12-1),r.toNearestInt().removeFromBottom(14),juce::Justification::centred); }
+}
+void RastamanchikAudioProcessorEditor::Piano::drawBlackNote(int,juce::Graphics& g,juce::Rectangle<float> r,bool down,bool over,const juce::Colour&)
+{
+    auto face=r.reduced(1.0f,0.5f);
+    g.setColour(juce::Colour(0xff0b0d0f)); g.fillRoundedRectangle(r,2.0f);
+    g.setGradientFill(juce::ColourGradient(down ? gold : over ? green : juce::Colour(0xff424749),face.getX(),face.getY(),juce::Colour(0xff151719),face.getX(),face.getBottom(),false));
+    g.fillRoundedRectangle(face.reduced(1.0f,1.0f).withTrimmedBottom(3.0f),2.0f);
+    g.setColour(juce::Colours::white.withAlpha(0.16f)); g.drawLine(face.getX()+2,face.getY()+2,face.getRight()-2,face.getY()+2,1);
+}
+void RastamanchikAudioProcessorEditor::changeVoiceMode()
+{
+    if (auto* p=processor.parameters.getParameter("voiceMode")) {
+        p->beginChangeGesture(); p->setValueNotifyingHost(p->getValue()>0.5f ? 0.0f : 1.0f); p->endChangeGesture();
+    }
+}
+bool RastamanchikAudioProcessorEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (key.getModifiers().isCommandDown() && key.getKeyCode()=='Z') { undo(); return true; }
+    return false;
+}
+void RastamanchikAudioProcessorEditor::saveFavourite()
+{
+    toggleFavourite();
+    // Save the current sound as a user patch as well as favouriting the factory slot.
+    savePatch();
+}
+void RastamanchikAudioProcessorEditor::showChaos()
+{
+    struct Chaos final : juce::Component {
+        RastamanchikAudioProcessorEditor& e;
+        juce::TextButton subtle{"SUBTLE MUTATE"}, dub{"DUB CHAOS"}, glitch{"GLITCH CHAOS"}, undo{"UNDO"};
+        explicit Chaos(RastamanchikAudioProcessorEditor& ed) : e(ed) {
+            for (auto* b:{&subtle,&dub,&glitch,&undo}) addAndMakeVisible(*b);
+            auto close=[this] { if (auto* box=findParentComponentOfClass<juce::CallOutBox>()) box->dismiss(); };
+            subtle.onClick=[this,close] { e.mutate(0); close(); };
+            dub.onClick=[this,close] { e.mutate(1); close(); };
+            glitch.onClick=[this,close] { e.mutate(2); close(); };
+            undo.onClick=[this,close] { e.undo(); close(); }; setSize(220,150);
+        }
+        void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff14161b)); }
+        void resized() override { int y=8; for (auto* b:{&subtle,&dub,&glitch,&undo}) { b->setBounds(10,y,200,28); y+=34; } }
+    };
+    juce::CallOutBox::launchAsynchronously(std::make_unique<Chaos>(*this),diceButton.getScreenBounds(),nullptr);
+}
+void RastamanchikAudioProcessorEditor::mutate(int mode) {
     history.push_back(processor.parameters.copyState());
     if (history.size()>16) history.erase(history.begin());
     const std::array<const char*,9> ids{"cutoff","resonance","drive","sub","width","chorus","delay","reverb","lfoDepth"};
     for (const auto* id : ids) if (auto* p=processor.parameters.getParameter(id)) {
-        const float delta=(random.nextFloat()-0.5f)*0.28f;
+        const float delta=(random.nextFloat()-0.5f)*(mode==2 ? 1.0f : mode==1 ? 0.55f : 0.20f);
         p->beginChangeGesture(); p->setValueNotifyingHost(juce::jlimit(0.0f,1.0f,p->getValue()+delta+(juce::String(id)=="delay" ? 0.12f : 0.0f))); p->endChangeGesture();
     }
     for (const auto* id : {"chorusOn","delayOn","reverbOn"}) if (auto* p=processor.parameters.getParameter(id)) {
@@ -527,7 +581,7 @@ void RastamanchikAudioProcessorEditor::timerCallback() {
     refreshHeader();
     if (patchBox.getSelectedId()!=current+1 && std::find(visiblePrograms.begin(),visiblePrograms.end(),current)!=visiblePrograms.end())
         patchBox.setSelectedId(current+1,juce::dontSendNotification);
-    undoButton.setEnabled(!history.empty());
+    if (auto* p=processor.parameters.getRawParameterValue("voiceMode")) voiceButton.setButtonText(p->load()>0.5f ? "POLY" : "MONO");
 }
 void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
     g.fillAll(bg);
@@ -571,11 +625,11 @@ void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> 
     }
 }
 void RastamanchikAudioProcessorEditor::resized() {
-    voiceBox.setBounds(998,7,110,30);
+    voiceButton.setBounds(20,684,64,28);
     poseButton.setBounds(712,185,68,27);
     prev.setBounds(240,7,30,30); browserButton.setBounds(274,7,300,30); next.setBounds(578,7,30,30);
     favouriteButton.setBounds(612,7,34,30); diceButton.setBounds(650,7,34,30);
-    save.setBounds(690,7,54,30); init.setBounds(748,7,48,30); undoButton.setBounds(800,7,58,30);
+
     settingsButton.setBounds(954,7,34,30);
     placeCard(0,{24,88,510,122},{15,16,17});
     placeCard(0,{570,88,526,122},{18,19,20});
@@ -590,5 +644,5 @@ void RastamanchikAudioProcessorEditor::resized() {
     placeCard(6,{568,480,252,108},{9});
     placeCard(7,{840,480,252,108},{10});
     chorusOn.setBounds(641,591,104,22); delayOn.setBounds(913,591,104,22); reverbOn.setBounds(95,591,104,22);
-    keyboard.setBounds(20,639,1080,74);
+    keyboard.setBounds(92,639,1008,74);
 }
