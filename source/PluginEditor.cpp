@@ -59,6 +59,18 @@ RastamanchikAudioProcessorEditor::Theme::Theme() {
     setColour(juce::Slider::textBoxTextColourId, ink);
     setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
 }
+juce::Font RastamanchikAudioProcessorEditor::Theme::getLabelFont(juce::Label& label) {
+    return bodyFace != nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(11.0f)) : juce::LookAndFeel_V4::getLabelFont(label);
+}
+juce::Font RastamanchikAudioProcessorEditor::Theme::getComboBoxFont(juce::ComboBox& box) {
+    return bodyFace != nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(12.0f)) : juce::LookAndFeel_V4::getComboBoxFont(box);
+}
+juce::Font RastamanchikAudioProcessorEditor::Theme::getTextButtonFont(juce::TextButton& button, int height) {
+    return bodyFace != nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(12.0f)) : juce::LookAndFeel_V4::getTextButtonFont(button,height);
+}
+juce::Font RastamanchikAudioProcessorEditor::Theme::getPopupMenuFont() {
+    return bodyFace != nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(12.0f)) : juce::LookAndFeel_V4::getPopupMenuFont();
+}
 void RastamanchikAudioProcessorEditor::Theme::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h,
     float pos, float start, float end, juce::Slider& s) {
     auto r = juce::Rectangle<float>((float)x,(float)y,(float)w,(float)h).reduced(3.0f);
@@ -174,6 +186,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     backgrounds = {asset("bg_clef.jpg"), asset("bg_rasta.jpg"), asset("bg_rasta2.jpg"), asset("bg_runner.jpg")};
     titleFace=loadFace("funhouse-unicode.ttf"); if (titleFace==nullptr) titleFace=loadFace("funhouse-unicode.otf");
     bodyFace=loadFace("new-salum-gothic.ttf"); if (bodyFace==nullptr) bodyFace=loadFace("new-salum-gothic.otf");
+    theme.bodyFace=bodyFace;
     setLookAndFeel(&theme); setResizable(false,false);
     addAndMakeVisible(hud); addAndMakeVisible(keyboard);
     const char* ids[] = {"attack","decay","sustain","release","cutoff","resonance","drive","sub","width","chorus","delay","reverb","master","lfoRate","lfoDepth","cutoff","drive","reverb","width","delay","master"};

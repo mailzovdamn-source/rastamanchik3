@@ -30,6 +30,11 @@ private:
     {
     public:
         Theme();
+        juce::Typeface::Ptr bodyFace;
+        juce::Font getLabelFont(juce::Label&) override;
+        juce::Font getComboBoxFont(juce::ComboBox&) override;
+        juce::Font getTextButtonFont(juce::TextButton&, int) override;
+        juce::Font getPopupMenuFont() override;
         void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     };
     class Hud final : public juce::Component, private juce::Timer
