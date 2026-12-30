@@ -131,29 +131,25 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
 }
 void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
     const float target=juce::jlimit(0.0f,1.0f,processor.getOutputLevel());
-    level+=(target-level)*(target>level ? 0.22f : 0.07f);
-    const bool playing=level>0.015f;
-    if (playing && !wasPlaying && cycle<=0.0f) cycle=0.001f;
-    if (cycle>0.0f) {
-        cycle+=1.0f/(45.0f*2.6f);
-        if (cycle>=1.0f) cycle=playing ? 0.001f : 0.0f;
-    }
-    auto smooth=[](float x) { x=juce::jlimit(0.0f,1.0f,x); return x*x*(3.0f-2.0f*x); };
-    // Move up, hold the mouth end at the lips for the inhale, then lower.
-    const float desired=cycle>0 ? smooth(cycle/0.30f)*(1.0f-smooth((cycle-0.53f)/0.25f)) : 0.0f;
-    approach=desired;
-    exhale=cycle>0 ? smooth((cycle-0.76f)/0.09f)*(1.0f-smooth((cycle-0.90f)/0.10f)) : 0.0f;
+    level+=(target-level)*(target>level ? 0.35f : 0.18f);
+    // Follow the live signal, not a repeating animation timer. Hysteresis prevents chatter.
+    const bool playing=target>(wasPlaying ? 0.008f : 0.018f);
+    if (wasPlaying && !playing) { exhale=1.0f; cycle=0.0f; }
+    const float goal=playing ? 1.0f : 0.0f;
+    approach+=(goal-approach)*(playing ? 0.13f : 0.18f);
+    if (std::abs(goal-approach)<0.001f) approach=goal;
+    if (!playing) exhale=juce::jmax(0.0f,exhale-1.0f/65.0f);
+    else exhale=0.0f;
     phase=std::fmod(phase+0.10f,juce::MathConstants<float>::twoPi);
     tick=(tick+1)%3600;
     for (auto& p:puffs) if (p.life>0) {
-        p.life-=0.017f; p.x+=p.drift+std::sin(phase+p.y*9.0f)*0.0018f;
-        p.y-=0.007f; p.radius+=0.045f;
+        p.life-=0.018f; p.x+=p.drift+std::sin(phase+p.y*0.09f)*0.045f;
+        p.y-=0.22f; p.radius+=0.045f;
     }
     if (exhale>0.08f && tick%2==0) {
         for (auto& p:puffs) if (p.life<=0) {
-            // Coordinates are in the mascot's 240 x 180 design space.
-            p={116.0f+random.nextFloat()*4.0f,112.0f,0.7f+random.nextFloat()*0.3f,
-               0.004f+random.nextFloat()*0.008f,1.5f+random.nextFloat()*2.5f};
+            p={118.0f+random.nextFloat()*2.0f,112.0f,0.7f+random.nextFloat()*0.3f,
+               0.10f+random.nextFloat()*0.12f,1.5f+random.nextFloat()*2.5f};
             break;
         }
     }
@@ -181,8 +177,11 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     if (hand.isValid()) {
         g.saveState();
         const float lowered=1.0f-approach;
-        g.addTransform(juce::AffineTransform::rotation(lowered*0.12f,154.0f,174.0f)
-                           .translated(lowered*18.0f,lowered*35.0f));
+        // Keep the wrist outside the face: move out to the right as it descends.
+        // The cigarette's left end (113, 110) meets the lips only at full approach.
+        const float lateral=lowered*lowered*25.0f;
+        g.addTransform(juce::AffineTransform::rotation(lowered*0.20f,160.0f,174.0f)
+                           .translated(lateral,lowered*58.0f));
         g.drawImage(hand,{0.0f,0.0f,240.0f,180.0f});
         g.restoreState();
     }
