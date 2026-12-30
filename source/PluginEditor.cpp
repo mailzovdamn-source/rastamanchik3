@@ -179,8 +179,8 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     // Keep the forearm to the right of the torso instead of across the chest.
     if (hand.isValid()) {
         const float down=1.0f-juce::jlimit(0.0f,1.0f,approach);
-        const float dx=down*28.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi) + processor.getPoseX();
-        const float dy=down*27.0f + processor.getPoseY() - 3.0f;
+        const float dx=down*(28.0f + processor.getPoseX()) + 5.0f*std::sin(down*juce::MathConstants<float>::pi);
+        const float dy=down*(27.0f + processor.getPoseY()) - 5.0f;
         constexpr float gripScale=0.68f;
         const auto gripTransform=juce::AffineTransform::scale(gripScale,gripScale,119.0f,113.0f).translated(dx,dy);
         const juce::Point<float> wrist{119.0f+(177.0f-119.0f)*gripScale+dx,
