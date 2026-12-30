@@ -655,7 +655,7 @@ void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g)
             const float labelW=juce::jmin(r.getWidth()-20.0f,static_cast<float>(title.length())*7.0f+20.0f);
             auto tag=juce::Rectangle<float>(r.getX()+9,r.getY()+5,labelW,19);
             g.setColour(accent.darker(0.55f)); g.fillRoundedRectangle(tag,3);
-            g.setColour(accent); g.fillRect(tag.getX(),tag.getY()+3,2,tag.getHeight()-6);
+            g.setColour(accent); g.fillRect(juce::Rectangle<float>(tag.getX(),tag.getY()+3.0f,2.0f,tag.getHeight()-6.0f));
             g.setColour(ink); g.setFont(juce::FontOptions(11).withStyle("Bold"));
             g.drawText(title,tag.toNearestInt().reduced(5,0),juce::Justification::centredLeft,true);
         }
