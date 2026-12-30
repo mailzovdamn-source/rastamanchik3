@@ -72,6 +72,9 @@ private:
     void savePatch();
     void loadPatch();
     void placeCard(int index, juce::Rectangle<int> area, const std::vector<int>& controls);
+    void selectPage(int page);
+    int activePage=0;
+    std::array<juce::TextButton,3> pageButtons{{juce::TextButton("ENVELOPE"),juce::TextButton("MODULATION"),juce::TextButton("DUB FX")}};
     RastamanchikAudioProcessor& processor;
     std::array<juce::Image, 4> backgrounds;
     juce::Typeface::Ptr titleFace, bodyFace;
