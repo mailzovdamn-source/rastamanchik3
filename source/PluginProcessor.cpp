@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 namespace {
 constexpr int presetCount = 228;
@@ -39,154 +42,272 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     return p;
 }
 
+
+
 RastamanchikAudioProcessor::RastamanchikAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "STATE", createParameters()) {
-    for (auto& sample : scopeBuffer)
-        sample.store(0.0f, std::memory_order_relaxed);
+      parameters(*this, nullptr, "STATE", createParameters())
+{
+    for (auto& sample : scopeBuffer) sample.store(0.0f, std::memory_order_relaxed);
 }
 
-bool RastamanchikAudioProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
-    return l.getMainOutputChannelSet() == juce::AudioChannelSet::mono() || l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+const std::array<const char*, 19>& RastamanchikAudioProcessor::parameterIds() noexcept
+{
+    static const std::array<const char*, 19> ids{{
+        "attack", "decay", "sustain", "release", "cutoff", "resonance", "drive", "sub", "width",
+        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave"
+    }};
+    return ids;
 }
-void RastamanchikAudioProcessor::prepareToPlay(double sr, int) {
-    sampleRate = sr;
-    juce::dsp::ProcessSpec spec{sr, 512, (juce::uint32)getTotalNumOutputChannels()};
-    filterL.prepare(spec); filterR.prepare(spec); chorus.prepare(spec); delay.prepare(spec);
-    oscPhaseA = oscPhaseB = 0.0f;
-    filterL.setType(juce::dsp::StateVariableTPTFilterType::lowpass); filterR.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
-    chorus.setCentreDelay(14.0f); chorus.setRate(0.23f); chorus.setDepth(0.18f); chorus.setFeedback(0.0f); chorus.setMix(1.0f);
-    delay.setMaximumDelayInSamples((int)sr * 2); delay.setDelay((float)sr * 0.375f);
-    juce::dsp::Reverb::Parameters rp; rp.roomSize = 0.55f; rp.damping = 0.5f; rp.wetLevel = 0.28f; rp.dryLevel = 1.0f; reverb.setParameters(rp);
-    adsr.setSampleRate(sr);
+
+float RastamanchikAudioProcessor::finiteOr(float value, float fallback) noexcept
+{
+    return std::isfinite(value) ? value : fallback;
 }
-void RastamanchikAudioProcessor::setCurrentProgram(int i) {
-    currentPreset = juce::jlimit(0, presetCount - 1, i);
-    const int preset = currentPreset;
-    auto set = [this](const char* id, float v) { if (auto* p = parameters.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(v)); };
+
+float RastamanchikAudioProcessor::parameterValue(const char* id, float fallback) const noexcept
+{
+    if (const auto* value = parameters.getRawParameterValue(id))
+        return finiteOr(value->load(std::memory_order_relaxed), fallback);
+    return fallback;
+}
+
+void RastamanchikAudioProcessor::setParameterValue(const char* id, float value) noexcept
+{
+    if (auto* p = parameters.getParameter(id)) {
+        const auto& range = p->getNormalisableRange();
+        value = juce::jlimit(range.start, range.end, finiteOr(value, range.start));
+        p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, p->convertTo0to1(value)));
+    }
+}
+
+void RastamanchikAudioProcessor::resetToSafeDefaults() noexcept
+{
+    for (const auto* id : parameterIds())
+        if (auto* p = parameters.getParameter(id)) p->setValueNotifyingHost(p->getDefaultValue());
+    currentPreset.store(0, std::memory_order_relaxed);
+}
+
+int RastamanchikAudioProcessor::getNumPrograms() { return totalPresets; }
+int RastamanchikAudioProcessor::getCurrentProgram()
+{
+    return juce::jlimit(0, totalPresets - 1, currentPreset.load(std::memory_order_relaxed));
+}
+
+bool RastamanchikAudioProcessor::isBusesLayoutSupported(const BusesLayout& l) const
+{
+    return l.getMainOutputChannelSet() == juce::AudioChannelSet::mono()
+        || l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+}
+
+void RastamanchikAudioProcessor::prepareToPlay(double sr, int maximumBlockSize)
+{
+    sampleRate = std::isfinite(sr) && sr >= 8000.0 && sr <= 384000.0 ? sr : 44100.0;
+    const auto channels = static_cast<juce::uint32>(juce::jlimit(1, 2, getTotalNumOutputChannels()));
+    const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(juce::jmax(1, maximumBlockSize)), channels};
+    filterL.prepare({sampleRate, spec.maximumBlockSize, 1});
+    filterR.prepare({sampleRate, spec.maximumBlockSize, 1});
+    filterL.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
+    filterR.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
+    chorus.prepare(spec);
+    chorus.setCentreDelay(14.0f); chorus.setRate(0.23f); chorus.setDepth(0.18f);
+    chorus.setFeedback(0.0f); chorus.setMix(1.0f);
+    delay.setMaximumDelayInSamples(static_cast<int>(sampleRate * 2.0));
+    delay.prepare(spec);
+    delay.setDelay(static_cast<float>(sampleRate * 0.375));
+    reverb.prepare(spec);
+    adsr.setSampleRate(sampleRate); adsr.reset();
+    oscPhaseA = oscPhaseB = phase = lfoPhase = 0.0f;
+    activeNote = -1; gate = false;
+    outputLevel.store(0.0f, std::memory_order_relaxed);
+}
+
+void RastamanchikAudioProcessor::setCurrentProgram(int i)
+{
+    const int preset = juce::jlimit(0, totalPresets - 1, i);
+    currentPreset.store(preset, std::memory_order_relaxed);
+    auto set = [this](const char* id, float value) { setParameterValue(id, value); };
     set("attack", presetValue(preset, 0, 0.008f, 0.38f)); set("decay", presetValue(preset, 1, 0.08f, 1.8f));
     set("sustain", presetValue(preset, 2, 0.35f, 0.95f)); set("release", presetValue(preset, 3, 0.08f, 1.8f));
     set("cutoff", presetValue(preset, 4, 420.0f, 11500.0f)); set("resonance", presetValue(preset, 5, 0.12f, 0.72f));
-    set("drive", presetValue(preset, 6, 0.12f, 0.72f)); set("sub", presetValue(preset, 7, 0.25f, 0.92f)); set("width", presetValue(preset, 8, 0.12f, 0.78f));
+    set("drive", presetValue(preset, 6, 0.12f, 0.72f)); set("sub", presetValue(preset, 7, 0.25f, 0.92f));
+    set("width", presetValue(preset, 8, 0.12f, 0.78f));
     set("chorus", 0.0f); set("delay", 0.0f); set("reverb", 0.0f);
 }
 
-void RastamanchikAudioProcessor::copyScopeData(float* destination, int count) const noexcept {
-    if (destination == nullptr || count <= 0)
-        return;
+const juce::String RastamanchikAudioProcessor::getProgramName(int i)
+{
+    if (roots.empty()) return {};
+    const int index = juce::jlimit(0, totalPresets - 1, i);
+    return juce::String(roots[static_cast<size_t>(index / 16) % roots.size()])
+        + " " + juce::String(index + 1).paddedLeft('0', 3);
+}
 
-    const auto writePosition = scopeWritePosition.load(std::memory_order_acquire);
+void RastamanchikAudioProcessor::copyScopeData(float* destination, int count) const noexcept
+{
+    if (destination == nullptr || count <= 0) return;
+    const auto position = scopeWritePosition.load(std::memory_order_acquire);
     const int available = juce::jmin(count, scopeBufferSize);
-    const auto first = writePosition - static_cast<uint32_t>(available);
-    const int leadingZeros = count - available;
-    for (int i = 0; i < leadingZeros; ++i)
-        destination[i] = 0.0f;
-    for (int i = 0; i < available; ++i) {
-        const auto position = first + static_cast<uint32_t>(i);
-        destination[leadingZeros + i] = scopeBuffer[position % static_cast<uint32_t>(scopeBufferSize)].load(std::memory_order_relaxed);
+    const auto first = position - static_cast<uint32_t>(available);
+    for (int i = 0; i < count - available; ++i) destination[i] = 0.0f;
+    for (int i = 0; i < available; ++i)
+        destination[count - available + i] = scopeBuffer[(first + static_cast<uint32_t>(i)) % scopeBufferSize].load(std::memory_order_relaxed);
+}
+
+void RastamanchikAudioProcessor::applyStateSafely(const juce::ValueTree& state) noexcept
+{
+    try {
+        if (!state.isValid() || !state.hasType(parameters.state.getType())) return;
+        // Read into a temporary array first. Missing or invalid entries use defaults.
+        std::array<float, 19> values{};
+        const auto& ids = parameterIds();
+        for (size_t i = 0; i < ids.size(); ++i) {
+            auto* p = parameters.getParameter(ids[i]);
+            if (p == nullptr) continue;
+            values[i] = p->getDefaultValue();
+            for (int child = 0; child < state.getNumChildren(); ++child) {
+                const auto entry = state.getChild(child);
+                if (entry.getProperty("id").toString() != ids[i] || !entry.hasProperty("value")) continue;
+                const auto raw = entry.getProperty("value");
+                const auto str = raw.toString().trim();
+                if (str.isEmpty()) break;
+                const auto parsed = str.getDoubleValue();
+                if (!std::isfinite(parsed)) break;
+                const auto& range = p->getNormalisableRange();
+                const float value = juce::jlimit(range.start, range.end, static_cast<float>(parsed));
+                values[i] = juce::jlimit(0.0f, 1.0f, p->convertTo0to1(value));
+                break;
+            }
+        }
+        const int index = juce::jlimit(0, totalPresets - 1, static_cast<int>(state.getProperty("presetIndex", 0)));
+        for (size_t i = 0; i < ids.size(); ++i)
+            if (auto* p = parameters.getParameter(ids[i])) p->setValueNotifyingHost(values[i]);
+        currentPreset.store(index, std::memory_order_relaxed);
+    } catch (...) {
+        // A host must never receive an exception across the plug-in boundary.
     }
 }
-const juce::String RastamanchikAudioProcessor::getProgramName(int i) {
-    return juce::String(roots[(i / 16) % roots.size()]) + " " + juce::String(i + 1).paddedLeft('0', 3);
+
+void RastamanchikAudioProcessor::getStateInformation(juce::MemoryBlock& destination)
+{
+    try {
+        auto state = parameters.copyState();
+        state.setProperty("presetIndex", getCurrentProgram(), nullptr);
+        if (auto xml = state.createXml()) {
+            juce::MemoryBlock result;
+            copyXmlToBinary(*xml, result);
+            destination = std::move(result);
+        }
+    } catch (...) {
+        destination.reset();
+    }
 }
-void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+
+void RastamanchikAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    if (data == nullptr || sizeInBytes <= 0 || sizeInBytes > 16 * 1024 * 1024) return;
+    try {
+        const auto xmlState = getXmlFromBinary(data, sizeInBytes);
+        if (xmlState == nullptr || !xmlState->hasTagName(parameters.state.getType())) return;
+        const auto state = juce::ValueTree::fromXml(*xmlState);
+        if (state.isValid()) applyStateSafely(state);
+    } catch (...) {
+        // Keep the existing safe values if the state is malformed.
+    }
+}
+
+void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
     juce::ScopedNoDenormals noDenormals;
-    keyboardState.processNextMidiBuffer(midi, 0, buffer.getNumSamples(), true);
+    const int samples = buffer.getNumSamples();
+    const int channels = buffer.getNumChannels();
+    if (samples <= 0 || channels <= 0 || !std::isfinite(sampleRate) || sampleRate < 8000.0) {
+        buffer.clear(); return;
+    }
+    keyboardState.processNextMidiBuffer(midi, 0, samples, true);
     for (const auto meta : midi) {
         const auto m = meta.getMessage();
-        if (m.isNoteOn()) {
-            activeNote = m.getNoteNumber(); gate = true;
-            adsr.noteOn();
-        } else if (m.isNoteOff() && m.getNoteNumber() == activeNote) { gate = false; adsr.noteOff(); }
+        if (m.isNoteOn()) { activeNote = juce::jlimit(0, 127, m.getNoteNumber()); gate = true; adsr.noteOn(); }
+        else if (m.isNoteOff() && m.getNoteNumber() == activeNote) { gate = false; adsr.noteOff(); }
         else if (m.isAllNotesOff() || m.isAllSoundOff()) { gate = false; adsr.reset(); }
     }
-    auto val = [this](const char* id) { return parameters.getRawParameterValue(id)->load(); };
-    const int wave = (int)val("wave");
-    const float noteHz = activeNote < 0 ? 55.0f : (float)juce::MidiMessage::getMidiNoteInHertz(activeNote);
-    const float incA = juce::MathConstants<float>::twoPi * noteHz / (float)sampleRate;
-    const float incB = incA * 1.003f;
-    const float incSub = incA * 0.5f;
-    adsr.setParameters({val("attack"), val("decay"), val("sustain"), val("release")});
-    auto oscillator = [wave](float ph) {
+    auto val = [this](const char* id, float lo, float hi, float fallback) {
+        return juce::jlimit(lo, hi, parameterValue(id, fallback));
+    };
+    const int wave = juce::jlimit(0, 3, static_cast<int>(val("wave", 0, 3, 0)));
+    const float noteHz = static_cast<float>(juce::MidiMessage::getMidiNoteInHertz(activeNote < 0 ? 33 : activeNote));
+    const float inc = juce::MathConstants<float>::twoPi * noteHz / static_cast<float>(sampleRate);
+    const float rate = val("lfoRate", 0.05f, 12.0f, 0.8f), depth = val("lfoDepth", 0, 1, 0);
+    const float cutoff = val("cutoff", 80, 16000, 4800), q = val("resonance", 0.1f, 1.2f, 0.28f);
+    const float drive = 1 + val("drive", 0, 1, 0.25f) * 8, subLevel = val("sub", 0, 1, 0.48f);
+    const float width = val("width", 0, 1, 0.45f);
+    adsr.setParameters({val("attack", 0.005f, 2, 0.025f), val("decay", 0.01f, 3, 0.32f),
+                        val("sustain", 0, 1, 0.72f), val("release", 0.01f, 4, 0.28f)});
+    filterL.setResonance(q); filterR.setResonance(q);
+    auto osc = [wave](float ph) {
         const float s = std::sin(ph);
         switch (wave) {
             case 0: return ph / juce::MathConstants<float>::pi - 1.0f;
-            case 1: return s >= 0.0f ? 1.0f : -1.0f;
-            case 2: return (2.0f / juce::MathConstants<float>::pi) * std::asin(s);
+            case 1: return s >= 0 ? 1.0f : -1.0f;
+            case 2: return (2.0f / juce::MathConstants<float>::pi) * std::asin(juce::jlimit(-1.0f, 1.0f, s));
             default: return s;
         }
     };
-    const float cutoff = val("cutoff"), q = val("resonance");
-    const float lfoRate = val("lfoRate"), lfoDepth = val("lfoDepth");
-    const float width = val("width");
-    filterL.setResonance(q); filterR.setResonance(q);
-    for (int i = 0; i < buffer.getNumSamples(); ++i) {
+    buffer.clear();
+    const float nyquistLimit = static_cast<float>(sampleRate * 0.45);
+    const float norm = 1.0f / juce::jmax(0.001f, std::tanh(drive));
+    for (int i = 0; i < samples; ++i) {
         const float mod = std::sin(lfoPhase);
-        lfoPhase += juce::MathConstants<float>::twoPi * lfoRate / (float)sampleRate;
-        if (lfoPhase >= juce::MathConstants<float>::twoPi) lfoPhase -= juce::MathConstants<float>::twoPi;
-        const float modCutoff = juce::jlimit(80.0f, 16000.0f, cutoff * (1.0f + mod * lfoDepth * 0.8f));
-        filterL.setCutoffFrequency(modCutoff); filterR.setCutoffFrequency(modCutoff);
-        const float a = oscillator(oscPhaseA), b = oscillator(oscPhaseB);
-        const float sub = std::sin(phase);
-        oscPhaseA += incA; oscPhaseB += incB; phase += incSub;
-        if (oscPhaseA >= juce::MathConstants<float>::twoPi) oscPhaseA -= juce::MathConstants<float>::twoPi;
-        if (oscPhaseB >= juce::MathConstants<float>::twoPi) oscPhaseB -= juce::MathConstants<float>::twoPi;
-        if (phase >= juce::MathConstants<float>::twoPi) phase -= juce::MathConstants<float>::twoPi;
+        lfoPhase = std::fmod(lfoPhase + juce::MathConstants<float>::twoPi * rate / static_cast<float>(sampleRate), juce::MathConstants<float>::twoPi);
+        const float fc = juce::jlimit(20.0f, nyquistLimit, cutoff * (1 + mod * depth * 0.8f));
+        filterL.setCutoffFrequency(fc); filterR.setCutoffFrequency(fc);
+        const float a = osc(oscPhaseA), b = osc(oscPhaseB), sub = std::sin(phase) * subLevel * 0.52f;
+        oscPhaseA = std::fmod(oscPhaseA + inc, juce::MathConstants<float>::twoPi);
+        oscPhaseB = std::fmod(oscPhaseB + inc * 1.003f, juce::MathConstants<float>::twoPi);
+        phase = std::fmod(phase + inc * 0.5f, juce::MathConstants<float>::twoPi);
         const float e = adsr.getNextSample();
-        const float drive = 1.0f + val("drive") * 8.0f;
-        const float xL = (a * 0.54f + b * 0.23f + sub * val("sub") * 0.52f) * e;
-        const float xR = (a * 0.23f + b * 0.54f + sub * val("sub") * 0.52f) * e;
-        const float fl = filterL.processSample(0, std::tanh(xL * drive) / std::tanh(drive));
-        const float fr = filterR.processSample(0, std::tanh(xR * drive) / std::tanh(drive));
-        const float mid = 0.5f * (fl + fr), side = 0.5f * (fl - fr) * width;
-        if (buffer.getNumChannels() > 0) buffer.setSample(0, i, mid + side);
-        if (buffer.getNumChannels() > 1) buffer.setSample(1, i, mid - side);
+        const float l = filterL.processSample(0, std::tanh((a * 0.54f + b * 0.23f + sub) * e * drive) * norm);
+        const float r = filterR.processSample(0, std::tanh((a * 0.23f + b * 0.54f + sub) * e * drive) * norm);
+        const float mid = (l + r) * 0.5f, side = (l - r) * 0.5f * width;
+        buffer.setSample(0, i, mid + side);
+        if (channels > 1) buffer.setSample(1, i, mid - side);
     }
-    float peak = 0.0f;
-    for (int c = 0; c < buffer.getNumChannels(); ++c)
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
-            peak = juce::jmax(peak, std::abs(buffer.getSample(c, i)));
-    outputLevel.store(peak, std::memory_order_relaxed);
     juce::dsp::AudioBlock<float> block(buffer);
     juce::dsp::ProcessContextReplacing<float> ctx(block);
-    const float ch = val("chorus") * (val("chorusOn") > 0.5f ? 1.0f : 0.0f);
-    const float dl = val("delay") * (val("delayOn") > 0.5f ? 1.0f : 0.0f);
-    const float rv = val("reverb") * (val("reverbOn") > 0.5f ? 1.0f : 0.0f);
+    const float ch = val("chorusOn", 0, 1, 0) > 0.5f ? val("chorus", 0, 1, 0) : 0;
+    const float dl = val("delayOn", 0, 1, 0) > 0.5f ? val("delay", 0, 1, 0) : 0;
+    const float rv = val("reverbOn", 0, 1, 0) > 0.5f ? val("reverb", 0, 1, 0) : 0;
     if (ch > 0.001f) { chorus.setMix(ch); chorus.process(ctx); }
-    if (dl > 0.001f) {
-        for (int c = 0; c < buffer.getNumChannels(); ++c)
-            for (int i = 0; i < buffer.getNumSamples(); ++i) {
-                const float dry = buffer.getSample(c, i), wet = delay.popSample(c);
-                delay.pushSample(c, dry + wet * 0.42f);
-                buffer.setSample(c, i, dry + wet * dl * 0.5f);
-            }
-    }
+    // Advance the delay even when bypassed, using only the prepared channels.
+    const int delayChannels = juce::jmin(channels, 2);
+    for (int c = 0; c < delayChannels; ++c)
+        for (int i = 0; i < samples; ++i) {
+            const float dry = buffer.getSample(c, i);
+            const float wet = delay.popSample(c);
+            delay.pushSample(c, dry + wet * 0.42f);
+            buffer.setSample(c, i, dry + wet * dl * 0.5f);
+        }
     if (rv > 0.001f) {
         juce::dsp::Reverb::Parameters rp;
-        rp.roomSize = 0.55f; rp.damping = 0.5f; rp.wetLevel = rv * 0.35f; rp.dryLevel = 1.0f;
+        rp.roomSize = 0.55f; rp.damping = 0.5f; rp.wetLevel = rv * 0.35f; rp.dryLevel = 1;
         reverb.setParameters(rp); reverb.process(ctx);
     }
-    buffer.applyGain(val("master"));
-    float peakAfter = 0.0f;
-    const int numSamples = buffer.getNumSamples();
-    const int numChannels = buffer.getNumChannels();
-    auto writePosition = scopeWritePosition.load(std::memory_order_relaxed);
-    for (int i = 0; i < numSamples; ++i) {
-        float mono = 0.0f;
-        for (int c = 0; c < numChannels; ++c) {
-            const float sample = buffer.getSample(c, i);
-            peakAfter = juce::jmax(peakAfter, std::abs(sample));
-            mono += sample;
+    buffer.applyGain(val("master", 0, 1, 0.72f));
+    float peak = 0;
+    auto position = scopeWritePosition.load(std::memory_order_relaxed);
+    for (int i = 0; i < samples; ++i) {
+        float mono = 0;
+        for (int c = 0; c < channels; ++c) {
+            float x = buffer.getSample(c, i);
+            if (!std::isfinite(x)) { x = 0; buffer.setSample(c, i, x); }
+            peak = juce::jmax(peak, std::abs(x)); mono += x;
         }
-        if (numChannels > 0)
-            mono /= static_cast<float>(numChannels);
-        scopeBuffer[writePosition % static_cast<uint32_t>(scopeBufferSize)].store(mono, std::memory_order_relaxed);
-        ++writePosition;
+        scopeBuffer[position % scopeBufferSize].store(mono / static_cast<float>(channels), std::memory_order_relaxed);
+        ++position;
     }
-    scopeWritePosition.store(writePosition, std::memory_order_release);
-    outputLevel.store(peakAfter, std::memory_order_relaxed);
+    scopeWritePosition.store(position, std::memory_order_release);
+    outputLevel.store(peak, std::memory_order_relaxed);
 }
-void RastamanchikAudioProcessor::getStateInformation(juce::MemoryBlock& b){auto s=parameters.copyState();std::unique_ptr<juce::XmlElement>x(s.createXml());copyXmlToBinary(*x,b);}
-void RastamanchikAudioProcessor::setStateInformation(const void*d,int n){std::unique_ptr<juce::XmlElement>x(getXmlFromBinary(d,n));if(x&&x->hasTagName(parameters.state.getType()))parameters.replaceState(juce::ValueTree::fromXml(*x));}
-juce::AudioProcessorEditor* RastamanchikAudioProcessor::createEditor(){return new RastamanchikAudioProcessorEditor(*this);}
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new RastamanchikAudioProcessor();}
+
+juce::AudioProcessorEditor* RastamanchikAudioProcessor::createEditor() { return new RastamanchikAudioProcessorEditor(*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new RastamanchikAudioProcessor(); }

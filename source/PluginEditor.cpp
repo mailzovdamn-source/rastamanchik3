@@ -208,7 +208,7 @@ void RastamanchikAudioProcessorEditor::mutate() {
 }
 void RastamanchikAudioProcessorEditor::undo() {
     if (history.empty()) return;
-    processor.parameters.replaceState(history.back()); history.pop_back();
+    processor.applyStateSafely(history.back()); history.pop_back();
 }
 void RastamanchikAudioProcessorEditor::savePatch() {
     chooser=std::make_unique<juce::FileChooser>("Save patch",juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Rastamanchik.rasta"),"*.rasta");
@@ -224,7 +224,7 @@ void RastamanchikAudioProcessorEditor::loadPatch() {
         [safe](const juce::FileChooser& fc) { if (safe==nullptr) return; auto xml=juce::XmlDocument::parse(fc.getResult());
             if (xml && xml->hasTagName(safe->processor.parameters.state.getType())) {
                 safe->history.push_back(safe->processor.parameters.copyState());
-                safe->processor.parameters.replaceState(juce::ValueTree::fromXml(*xml)); } });
+                safe->processor.applyStateSafely(juce::ValueTree::fromXml(*xml)); } });
 }
 void RastamanchikAudioProcessorEditor::timerCallback() {
     const int current=processor.getCurrentProgram();

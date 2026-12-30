@@ -1,10 +1,14 @@
 #pragma once
+
 #include <JuceHeader.h>
 #include <array>
+#include <atomic>
 
-class RastamanchikAudioProcessor final : public juce::AudioProcessor {
+class RastamanchikAudioProcessor final : public juce::AudioProcessor
+{
 public:
     RastamanchikAudioProcessor();
+
     void prepareToPlay(double, int) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout&) const override;
@@ -15,34 +19,49 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
-    int getNumPrograms() override { return 228; }
-    int getCurrentProgram() override { return currentPreset; }
+    int getNumPrograms() override;
+    int getCurrentProgram() override;
     void setCurrentProgram(int) override;
     const juce::String getProgramName(int) override;
     void changeProgramName(int, const juce::String&) override {}
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
+
     juce::AudioProcessorValueTreeState parameters;
     juce::MidiKeyboardState keyboardState;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
-    int currentPreset = 0;
+
+    /** Safe state application used by the editor's undo/load actions too. */
+    void applyStateSafely(const juce::ValueTree& state) noexcept;
+
     float getOutputLevel() const noexcept { return outputLevel.load(std::memory_order_relaxed); }
     void copyScopeData(float* destination, int count) const noexcept;
+
 private:
+    static constexpr int totalPresets = 228;
     static constexpr int scopeBufferSize = 256;
+    static const std::array<const char*, 19>& parameterIds() noexcept;
+    static float finiteOr(float value, float fallback) noexcept;
+    float parameterValue(const char* id, float fallback) const noexcept;
+    void setParameterValue(const char* id, float value) noexcept;
+    void resetToSafeDefaults() noexcept;
+
     std::array<std::atomic<float>, scopeBufferSize> scopeBuffer{};
     std::atomic<uint32_t> scopeWritePosition{0};
     std::atomic<float> outputLevel{0.0f};
-    float oscPhaseA = 0.0f, oscPhaseB = 0.0f;
+    float oscPhaseA = 0.0f;
+    float oscPhaseB = 0.0f;
+    float phase = 0.0f;
+    float lfoPhase = 0.0f;
+    int activeNote = -1;
+    bool gate = false;
     juce::dsp::StateVariableTPTFilter<float> filterL, filterR;
     juce::dsp::Chorus<float> chorus;
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delay{96000};
     juce::dsp::Reverb reverb;
     juce::ADSR adsr;
     double sampleRate = 44100.0;
-    float phase = 0.0f;
-    float lfoPhase = 0.0f;
-    int activeNote = -1;
-    bool gate = false;
+    std::atomic<int> currentPreset{0};
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RastamanchikAudioProcessor)
 };
