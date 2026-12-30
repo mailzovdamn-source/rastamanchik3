@@ -122,6 +122,29 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
             image=juce::Image(juce::Image::ARGB,480,360,true);
             juce::Graphics g(image); svg->drawWithin(g,{0,0,480,360},juce::RectanglePlacement::centred,1.0f);
         }
+        // Keep the outside transparent for compositing, but fill enclosed
+        // transparent holes and make the artwork itself fully opaque.
+        if (!image.isValid()) return image;
+        const int w=image.getWidth(), h=image.getHeight();
+        std::vector<unsigned char> outside(static_cast<size_t>(w*h),0);
+        std::vector<int> queue; queue.reserve(static_cast<size_t>(w*h));
+        auto add=[&](int x,int y) {
+            if (x<0 || y<0 || x>=w || y>=h) return;
+            const int n=y*w+x;
+            if (outside[static_cast<size_t>(n)] || image.getPixelAt(x,y).getAlpha()>24) return;
+            outside[static_cast<size_t>(n)]=1; queue.push_back(n);
+        };
+        for (int x=0;x<w;++x) { add(x,0); add(x,h-1); }
+        for (int y=0;y<h;++y) { add(0,y); add(w-1,y); }
+        for (size_t i=0;i<queue.size();++i) {
+            const int n=queue[i], x=n%w, y=n/w;
+            add(x-1,y); add(x+1,y); add(x,y-1); add(x,y+1);
+        }
+        for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+            const auto c=image.getPixelAt(x,y);
+            if (outside[static_cast<size_t>(y*w+x)]) continue;
+            image.setPixelAt(x,y,c.getAlpha()==0 ? juce::Colour(0xff171820) : c.withAlpha(1.0f));
+        }
         return image;
     };
     mascot=render(BinaryData::mascot_svg,BinaryData::mascot_svgSize);
