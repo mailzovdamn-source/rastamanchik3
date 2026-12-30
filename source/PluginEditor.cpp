@@ -1,363 +1,280 @@
 #include "PluginEditor.h"
 #include <BinaryData.h>
+#include <cmath>
 #include <algorithm>
 
 namespace {
-constexpr int presetCount = 228;
-const juce::StringArray families{"All", "Nyabinghi Dawn", "Kingston Dub", "Red Earth", "Congo Moon", "Dubwise Sub", "Lion's Step", "Roots Ritual", "Golden Hour", "Savanna Pulse", "Mystic Market", "Bass Garden", "Dread Carnival", "Sunset Skank", "Echo Nomad", "Riddim Machine"};
+const juce::Colour bg{0xff121417}, card{0xff171a1f}, edge{0xff2a2f38}, ink{0xfff1f3f5}, muted{0xff939da9};
+const juce::Colour red{0xffe53935}, gold{0xffffb300}, green{0xff00c853};
+juce::Image asset(const char* name) {
+    for (int i = 0; i < BinaryData::namedResourceListSize; ++i) {
+        const auto original = juce::String(BinaryData::originalFilenames[i]);
+        if (original == name) {
+            int bytes = 0;
+            const auto* data = BinaryData::getNamedResource(BinaryData::namedResourceList[i], bytes);
+            if (data != nullptr && bytes > 0)
+                return juce::ImageFileFormat::loadFrom(data, static_cast<size_t>(bytes));
+        }
+    }
+    return {};
+}
+void imageIn(juce::Graphics& g, const juce::Image& image, juce::Rectangle<float> r, float opacity) {
+    if (!image.isValid()) return;
+    g.setOpacity(opacity);
+    g.drawImageWithin(image, (int)r.getX(), (int)r.getY(), (int)r.getWidth(), (int)r.getHeight(),
+                      juce::RectanglePlacement::centred);
+    g.setOpacity(1.0f);
+}
+juce::Image keyWhite(juce::Image image) {
+    if (!image.isValid()) return {};
+    juce::Image out(juce::Image::ARGB, image.getWidth(), image.getHeight(), true);
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            auto c = image.getPixelAt(x,y);
+            const float lo = juce::jmin(c.getFloatRed(), juce::jmin(c.getFloatGreen(), c.getFloatBlue()));
+            out.setPixelAt(x,y,c.withMultipliedAlpha(juce::jlimit(0.0f,1.0f,(0.98f-lo)/0.22f)));
+        }
+    return out;
+}
+}
+
+RastamanchikAudioProcessorEditor::Theme::Theme() {
+    setColour(juce::ComboBox::backgroundColourId, card);
+    setColour(juce::ComboBox::textColourId, ink);
+    setColour(juce::ComboBox::outlineColourId, edge);
+    setColour(juce::PopupMenu::backgroundColourId, card);
+    setColour(juce::PopupMenu::textColourId, ink);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId, edge);
+    setColour(juce::TextButton::buttonColourId, card);
+    setColour(juce::TextButton::textColourOffId, ink);
+    setColour(juce::Slider::textBoxTextColourId, ink);
+    setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+}
+void RastamanchikAudioProcessorEditor::Theme::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h,
+    float pos, float start, float end, juce::Slider& s) {
+    auto r = juce::Rectangle<float>((float)x,(float)y,(float)w,(float)h).reduced(3.0f);
+    const float radius = juce::jmin(r.getWidth(),r.getHeight()) * 0.5f;
+    if (radius < 3.0f) return;
+    const auto c = r.getCentre();
+    const float angle = start + pos * (end-start);
+    auto arc = [&](float to, juce::Colour col) {
+        juce::Path p;
+        p.addCentredArc(c.x,c.y,radius-1.5f,radius-1.5f,0.0f,start,to,true);
+        g.setColour(col); g.strokePath(p,juce::PathStrokeType(3.0f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    };
+    arc(end,edge);
+    if (pos > 0.001f) arc(angle,s.findColour(juce::Slider::rotarySliderFillColourId));
+    g.setColour(bg); g.fillEllipse(r.reduced(5.0f));
+    juce::Path pointer; pointer.addRoundedRectangle(-1.25f,-radius+7.0f,2.5f,radius*0.42f,1.0f);
+    g.setColour(ink); g.fillPath(pointer,juce::AffineTransform::rotation(angle).translated(c.x,c.y));
+}
+RastamanchikAudioProcessorEditor::Knob::Knob(APVTS& state, const char* id, const juce::String& caption,
+    juce::Colour accent, int diameter) : size(diameter) {
+    label.setText(caption,juce::dontSendNotification);
+    label.setJustificationType(juce::Justification::centred);
+    label.setFont(juce::FontOptions(11.0f).withStyle("Bold"));
+    label.setColour(juce::Label::textColourId,ink);
+    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow,false,64,16);
+    slider.setColour(juce::Slider::rotarySliderFillColourId,accent);
+    slider.setName(caption);
+    addAndMakeVisible(label); addAndMakeVisible(slider);
+    attachment = std::make_unique<APVTS::SliderAttachment>(state,id,slider);
+}
+void RastamanchikAudioProcessorEditor::Knob::resized() {
+    label.setBounds(0,0,getWidth(),16);
+    const int h = size + 17;
+    slider.setBounds((getWidth() - (size+8))/2,17,size+8,h);
+}
+RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : processor(p) {
+    mascot = keyWhite(asset("mascot.png")); joint = keyWhite(asset("joint.png"));
+    sun = asset("bg_sun.png"); badge = asset("badge_advisory.png");
+    startTimerHz(45);
+}
+void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
+    const float target = juce::jlimit(0.0f,1.0f,processor.getOutputLevel());
+    level += (target-level)*0.22f;
+    approach += ((level > 0.012f ? 1.0f : 0.0f)-approach)*0.10f;
+    phase = std::fmod(phase+0.12f,juce::MathConstants<float>::twoPi);
+    ++tick;
+    for (auto& p : puffs) {
+        if (p.life > 0) { p.life -= 0.024f; p.y -= 0.012f; p.x += std::sin(phase+p.y*9.0f)*0.002f; }
+    }
+    if (level > 0.02f && tick % 3 == 0) {
+        for (auto& p : puffs) if (p.life <= 0) {
+            p = {0.57f+random.nextFloat()*0.03f,0.58f,0.75f+random.nextFloat()*0.25f}; break;
+        }
+    }
+    repaint();
+}
+void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
+    auto r = getLocalBounds().toFloat();
+    g.setColour(card); g.fillRoundedRectangle(r,7.0f);
+    g.saveState();
+    juce::Path clip; clip.addRoundedRectangle(r.reduced(1.0f),7.0f); g.reduceClipRegion(clip);
+    imageIn(g,sun,r.reduced(5.0f),0.12f);
+    juce::Path wave;
+    for (int i=0;i<130;++i) {
+        const float t=(float)i/129.0f;
+        const float x=8.0f+t*(r.getWidth()-16.0f);
+        const float y=r.getHeight()*0.55f + std::sin(t*20.0f+phase)*(2.0f+level*22.0f)*std::sin(t*juce::MathConstants<float>::pi);
+        if (i==0) wave.startNewSubPath(x,y); else wave.lineTo(x,y);
+    }
+    g.setColour(green.withAlpha(0.65f)); g.strokePath(wave,juce::PathStrokeType(1.5f));
+    if (!mascot.isValid()) {
+        g.setColour(gold); g.setFont(juce::FontOptions(15.0f).withStyle("Bold"));
+        g.drawText("RASTA / SIGNAL",r.toNearestInt(),juce::Justification::centred,false);
+    }
+    imageIn(g,mascot,{r.getWidth()*0.12f,3.0f,r.getWidth()*0.46f,r.getHeight()-6.0f},1.0f);
+    auto j = juce::Rectangle<float>(r.getWidth()*(0.48f+(1.0f-approach)*0.09f),r.getHeight()*0.52f,r.getWidth()*0.20f,r.getHeight()*0.24f);
+    imageIn(g,joint,j,1.0f);
+    const auto tip=juce::Point<float>(j.getRight()-4.0f,j.getCentreY());
+    g.setColour(red.withAlpha(0.12f+level*0.6f)); g.fillEllipse(tip.x-7,tip.y-7,14,14);
+    g.setColour(gold.withAlpha(0.2f+level*0.7f)); g.fillEllipse(tip.x-3,tip.y-3,6,6);
+    for (const auto& p : puffs) if (p.life>0) {
+        g.setColour(ink.withAlpha(0.22f*p.life));
+        g.fillEllipse(p.x*r.getWidth(),p.y*r.getHeight(),3.0f+(1.0f-p.life)*4.0f,3.0f+(1.0f-p.life)*4.0f);
+    }
+    imageIn(g,badge,{r.getRight()-66.0f,5.0f,60.0f,27.0f},0.9f);
+    g.restoreState(); g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),7.0f,1.0f);
 }
 
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
-    : AudioProcessorEditor(&p), processor(p), keyboard(p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard) {
-    setSize(1100, 760);
-    setResizable(true, true);
-    setResizeLimits(850, 620, 1500, 1000);
-    presetNames.ensureStorageAllocated(presetCount);
-    favourites.resize(presetCount, false);
-    for (int i = 0; i < presetCount; ++i) presetNames.add(p.getProgramName(i));
-
-    brand.setText("RASTAMANCHIK", juce::dontSendNotification);
-    brand.setFont(juce::Font(juce::FontOptions(28.0f, juce::Font::bold)));
-    brand.setColour(juce::Label::textColourId, cream);
-    addAndMakeVisible(brand);
-    subtitle.setText("ROOTS  /  DUB  /  PSYCHEDELIC SYNTH", juce::dontSendNotification);
-    subtitle.setFont(juce::Font(juce::FontOptions(10.5f, juce::Font::bold)));
-    subtitle.setColour(juce::Label::textColourId, muted);
-    addAndMakeVisible(subtitle);
-    presetLabel.setText("PATCH", juce::dontSendNotification);
-    presetLabel.setColour(juce::Label::textColourId, muted);
-    presetLabel.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
-    addAndMakeVisible(presetLabel);
-    presetBox.setColour(juce::ComboBox::backgroundColourId, panel2);
-    presetBox.setColour(juce::ComboBox::textColourId, cream);
-    presetBox.setColour(juce::ComboBox::outlineColourId, ink.brighter(0.35f));
-    for (int i = 0; i < presetCount; ++i) presetBox.addItem(presetNames[i], i + 1);
-    presetBox.setSelectedId(p.getCurrentProgram() + 1, juce::dontSendNotification);
-    presetBox.onChange = [this] { selectPreset(presetBox.getSelectedId() - 1); };
-    addAndMakeVisible(presetBox);
-
-    browserButton.onClick = [this] { browserOpen = !browserOpen; resized(); repaint(); };
-    favouriteButton.onClick = [this] {
-        const int i = processor.getCurrentProgram();
-        if (i >= 0 && i < presetCount) {
-            favourites[(size_t)i] = !favourites[(size_t)i];
-            favouriteButton.setButtonText(favourites[(size_t)i] ? "★" : "☆");
-            refreshPresetList();
-        }
-    };
-    previousButton.onClick = [this] { selectPreset(juce::jmax(0, processor.getCurrentProgram() - 1)); };
-    nextButton.onClick = [this] { selectPreset(juce::jmin(presetCount - 1, processor.getCurrentProgram() + 1)); };
-    for (auto* b : {&browserButton, &favouriteButton, &previousButton, &nextButton}) {
-        b->setColour(juce::TextButton::buttonColourId, panel2);
-        b->setColour(juce::TextButton::textColourOffId, cream);
-        addAndMakeVisible(*b);
+    : AudioProcessorEditor(&p), processor(p), hud(p),
+      keyboard(p.keyboardState,juce::MidiKeyboardComponent::horizontalKeyboard) {
+    setLookAndFeel(&theme); setSize(1120,720); setResizable(false,false);
+    addAndMakeVisible(hud); addAndMakeVisible(keyboard);
+    const char* ids[] = {"attack","decay","sustain","release","cutoff","resonance","drive","sub","width","chorus","delay","reverb","master","lfoRate","lfoDepth","cutoff","drive","reverb","width","delay","master"};
+    const char* labels[] = {"ATTACK","DECAY","SUSTAIN","RELEASE","CUTOFF","RESONANCE","DRIVE","SUB","WIDTH","CHORUS","DUB DELAY","REVERB","MASTER","LFO RATE","LFO DEPTH","TONE","DRIVE","SPACE","WIDTH","DUB FX","MASTER"};
+    for (int i=0;i<21;++i) {
+        knobs.push_back(std::make_unique<Knob>(p.parameters,ids[i],labels[i],
+            i>=15 ? gold : (i<4 ? green : (i==6 ? red : gold)),i>=15 ? 54 : 38));
+        addAndMakeVisible(*knobs.back());
     }
-
-    mutateModeBox.addItemList({"SUBTLE", "CREATIVE", "EXTREME", "PSYCHEDELIC", "DUB", "ORGANIC"}, 1);
-    mutateModeBox.setSelectedId(2, juce::dontSendNotification);
-    mutateModeBox.setColour(juce::ComboBox::backgroundColourId, panel2);
-    mutateModeBox.setColour(juce::ComboBox::textColourId, cream);
-    mutateIntensity.setSliderStyle(juce::Slider::LinearHorizontal);
-    mutateIntensity.setRange(0.0, 1.0, 0.01);
-    mutateIntensity.setValue(0.35, juce::dontSendNotification);
-    mutateIntensity.setTextBoxStyle(juce::Slider::TextBoxRight, false, 40, 20);
-    mutateIntensity.setColour(juce::Slider::trackColourId, green);
-    mutateIntensity.setColour(juce::Slider::thumbColourId, gold);
-    mutateIntensity.setColour(juce::Slider::textBoxTextColourId, cream);
-    mutateIntensity.setColour(juce::Slider::textBoxBackgroundColourId, panel2);
-    mutateButton.onClick = [this] {
-        mutationSnapshot = processor.parameters.copyState();
-        const auto mode = mutateModeBox.getSelectedId();
-        const float amount = (float)mutateIntensity.getValue();
-        juce::Random random;
-        const std::array<const char*, 14> ids{"attack", "decay", "sustain", "release", "cutoff", "resonance", "drive", "sub", "width", "chorus", "delay", "reverb", "lfoRate", "lfoDepth"};
-        for (size_t n = 0; n < ids.size(); ++n) {
-            auto* parameter = processor.parameters.getParameter(ids[n]);
-            if (parameter == nullptr) continue;
-            const float current = parameter->getValue();
-            float spread = amount * 0.22f;
-            if (mode == 1) spread *= 0.35f;                         // subtle
-            else if (mode == 3) spread = juce::jmin(1.0f, amount); // extreme
-            else if (mode == 4) spread = juce::jmin(0.8f, amount * 0.7f); // psychedelic
-            else if (mode == 5) spread *= 0.6f;                    // dub
-            else if (mode == 6) spread *= 0.45f;                   // organic
-            const float delta = (random.nextFloat() * 2.0f - 1.0f) * spread;
-            float target = juce::jlimit(0.0f, 1.0f, current + delta);
-            if (mode == 4 && n == 12) target = juce::jlimit(0.0f, 1.0f, amount * (0.25f + random.nextFloat() * 0.75f));
-            if (mode == 5 && (n == 9 || n == 10 || n == 11)) target = juce::jmax(target, 0.2f + random.nextFloat() * amount * 0.6f);
-            if (mode == 6 && (n == 0 || n == 3)) target = juce::jlimit(0.0f, 1.0f, current * (0.8f + random.nextFloat() * 0.4f));
-            parameter->setValueNotifyingHost(target);
-        }
-        undoMutationButton.setEnabled(true);
-    };
-    undoMutationButton.setEnabled(false);
-    undoMutationButton.onClick = [this] {
-        if (mutationSnapshot.isValid()) {
-            processor.parameters.replaceState(mutationSnapshot.createCopy());
-            mutationSnapshot = {};
-            undoMutationButton.setEnabled(false);
-        }
-    };
-    savePresetButton.onClick = [this] {
-        presetChooser = std::make_unique<juce::FileChooser>("Save Rastamanchik patch", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.xml");
-        juce::Component::SafePointer<RastamanchikAudioProcessorEditor> safeThis(this);
-        presetChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
-            [safeThis](const juce::FileChooser& chooser) {
-                if (safeThis == nullptr) return;
-                const auto file = chooser.getResult();
-                if (file == juce::File{}) return;
-                auto xml = safeThis->processor.parameters.copyState().createXml();
-                if (xml != nullptr) xml->writeTo(file.withFileExtension(".xml"));
-            }, nullptr);
-    };
-    favouritesOnlyButton.onClick = [this] {
-        favouritesOnly = !favouritesOnly;
-        favouritesOnlyButton.setToggleState(favouritesOnly, juce::dontSendNotification);
-        refreshPresetList();
-    };
-    for (auto* b : {&mutateButton, &undoMutationButton, &savePresetButton, &favouritesOnlyButton}) {
-        b->setColour(juce::TextButton::buttonColourId, panel2);
-        b->setColour(juce::TextButton::textColourOffId, cream);
-        b->setClickingTogglesState(false);
-        addAndMakeVisible(*b);
-    }
-    addAndMakeVisible(mutateModeBox);
-    addAndMakeVisible(mutateIntensity);
-
-    categoryBox.addItemList(families, 1);
-    categoryBox.setColour(juce::ComboBox::backgroundColourId, panel2);
-    categoryBox.setColour(juce::ComboBox::textColourId, cream);
-    categoryBox.onChange = [this] { selectedCategory = categoryBox.getText(); refreshPresetList(); };
-    sortBox.addItem("Sort: preset order", 1);
-    sortBox.addItem("Sort: name A-Z", 2);
-    sortBox.addItem("Sort: family", 3);
-    sortBox.setColour(juce::ComboBox::backgroundColourId, panel2);
-    sortBox.setColour(juce::ComboBox::textColourId, cream);
-    sortBox.onChange = [this] { sortMode = sortBox.getSelectedId() - 1; refreshPresetList(); };
-    for (auto* box : {&categoryBox, &sortBox}) addChildComponent(*box);
-
-    searchBox.setTextToShowWhenEmpty("Search 228 patches...", muted);
-    searchBox.setColour(juce::TextEditor::backgroundColourId, panel2);
-    searchBox.setColour(juce::TextEditor::textColourId, cream);
-    searchBox.setColour(juce::TextEditor::outlineColourId, ink.brighter(0.35f));
-    searchBox.onTextChange = [this] { searchText = searchBox.getText().trim(); refreshPresetList(); };
-    addChildComponent(searchBox);
-    presetList.setModel(this);
-    presetList.setColour(juce::ListBox::backgroundColourId, panel);
-    presetList.setRowHeight(34);
-    addChildComponent(presetList);
-    presetInfo.setText("228 procedural programs  /  family labels are derived from program names", juce::dontSendNotification);
-    presetInfo.setColour(juce::Label::textColourId, muted);
-    presetInfo.setFont(juce::Font(juce::FontOptions(11.0f)));
-    addChildComponent(presetInfo);
-
-    waveBox.addItemList({"SAW", "PULSE", "TRIANGLE", "SINE"}, 1);
-    waveAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.parameters, "wave", waveBox);
+    waveBox.addItemList({"SAW","PULSE","TRIANGLE","SINE"},1);
+    waveAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.parameters,"wave",waveBox);
     addAndMakeVisible(waveBox);
-    addKnob(attack, "ATTACK", "attack"); addKnob(decay, "DECAY", "decay");
-    addKnob(sustain, "SUSTAIN", "sustain"); addKnob(release, "RELEASE", "release");
-    addKnob(cutoff, "CUTOFF", "cutoff"); addKnob(resonance, "RESONANCE", "resonance");
-    addKnob(drive, "DRIVE", "drive"); addKnob(sub, "SUB", "sub");
-    addKnob(lfoRate, "LFO RATE", "lfoRate"); addKnob(lfoDepth, "LFO DEPTH", "lfoDepth");
-    addKnob(width, "WIDTH", "width"); addKnob(chorus, "CHORUS MIX", "chorus");
-    addKnob(delay, "DUB SEND", "delay"); addKnob(reverb, "REVERB MIX", "reverb");
-    addKnob(master, "OUTPUT", "master");
-    chorusAttachment = std::make_unique<ButtonAttachment>(processor.parameters, "chorusOn", chorusOn);
-    delayAttachment = std::make_unique<ButtonAttachment>(processor.parameters, "delayOn", delayOn);
-    reverbAttachment = std::make_unique<ButtonAttachment>(processor.parameters, "reverbOn", reverbOn);
-    for (auto* b : {&chorusOn, &delayOn, &reverbOn}) {
-        b->setColour(juce::ToggleButton::textColourId, cream);
-        b->setColour(juce::ToggleButton::tickColourId, green);
-        addAndMakeVisible(*b);
+    categoryBox.addItemList({"All","Leads","Synths","Bass","Guitar & Dub FX","Trip"},1);
+    categoryBox.setSelectedId(1,juce::dontSendNotification);
+    categoryBox.onChange = [this] { rebuildPresets(); };
+    patchBox.onChange = [this] { selectPreset(patchBox.getSelectedId()-1); };
+    for (auto* c : std::array<juce::Component*,10>{&patchBox,&categoryBox,&prev,&next,&save,&init,&trip,&undoButton,&load,&chorusOn}) addAndMakeVisible(*c);
+    addAndMakeVisible(delayOn); addAndMakeVisible(reverbOn);
+    fxAttachments[0] = std::make_unique<APVTS::ButtonAttachment>(p.parameters,"chorusOn",chorusOn);
+    fxAttachments[1] = std::make_unique<APVTS::ButtonAttachment>(p.parameters,"delayOn",delayOn);
+    fxAttachments[2] = std::make_unique<APVTS::ButtonAttachment>(p.parameters,"reverbOn",reverbOn);
+    prev.onClick = [this] { auto it=std::find(visiblePrograms.begin(),visiblePrograms.end(),processor.getCurrentProgram());
+        if (it!=visiblePrograms.end() && it!=visiblePrograms.begin()) selectPreset(*(it-1)); };
+    next.onClick = [this] { auto it=std::find(visiblePrograms.begin(),visiblePrograms.end(),processor.getCurrentProgram());
+        if (it!=visiblePrograms.end() && it+1!=visiblePrograms.end()) selectPreset(*(it+1)); };
+    init.onClick = [this] { selectPreset(0); };
+    trip.onClick = [this] { mutate(); }; undoButton.onClick = [this] { undo(); };
+    save.onClick = [this] { savePatch(); }; load.onClick = [this] { loadPatch(); };
+    rebuildPresets(); startTimerHz(20);
+}
+RastamanchikAudioProcessorEditor::~RastamanchikAudioProcessorEditor() {
+    stopTimer(); if (chooser) chooser.reset(); setLookAndFeel(nullptr);
+}
+void RastamanchikAudioProcessorEditor::rebuildPresets() {
+    patchBox.clear(juce::dontSendNotification); visiblePrograms.clear();
+    const int category=categoryBox.getSelectedId()-1;
+    for (int i=0;i<processor.getNumPrograms();++i) {
+        const int group=juce::jmin(4,i*5/juce::jmax(1,processor.getNumPrograms()));
+        if (category>0 && group!=category-1) continue;
+        visiblePrograms.push_back(i); patchBox.addItem(processor.getProgramName(i),i+1);
     }
-    keyboard.setColour(juce::MidiKeyboardComponent::whiteNoteColourId, cream);
-    keyboard.setColour(juce::MidiKeyboardComponent::blackNoteColourId, ink);
-    keyboard.setColour(juce::MidiKeyboardComponent::keySeparatorLineColourId, panel2);
-    keyboard.setColour(juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, green.withAlpha(0.5f));
-    keyboard.setColour(juce::MidiKeyboardComponent::keyDownOverlayColourId, red.withAlpha(0.65f));
-    addAndMakeVisible(keyboard);
-    characterArt = juce::Drawable::createFromImageData(BinaryData::rastaman_svg, BinaryData::rastaman_svgSize);
-    refreshPresetList();
-    startTimerHz(30);
+    patchBox.setSelectedId(processor.getCurrentProgram()+1,juce::dontSendNotification);
 }
-
-juce::String RastamanchikAudioProcessorEditor::categoryForPreset(int index) const {
-    if (index < 0 || index >= presetCount)
-        return {};
-    // These are the existing name families in the procedural 228-program list,
-    // not inferred sound categories or independently stored preset metadata.
-    return families[(index / 16) + 1];
-}
-
-void RastamanchikAudioProcessorEditor::refreshPresetList() {
-    visiblePresets.clear();
-    for (int i = 0; i < presetCount; ++i) {
-        const auto category = categoryForPreset(i);
-        if (selectedCategory != "All" && selectedCategory != category) continue;
-        if (favouritesOnly && !favourites[(size_t)i]) continue;
-        if (searchText.isNotEmpty() && !presetNames[i].containsIgnoreCase(searchText) && !category.containsIgnoreCase(searchText)) continue;
-        visiblePresets.push_back(i);
+void RastamanchikAudioProcessorEditor::selectPreset(int i) {
+    if (i<0 || i>=processor.getNumPrograms()) return;
+    processor.setCurrentProgram(i);
+    if (patchBox.getItemText(0).isEmpty() || patchBox.getSelectedId()!=i+1) {
+        bool found=false; for (int n : visiblePrograms) if (n==i) found=true;
+        if (!found) { categoryBox.setSelectedId(1,juce::dontSendNotification); rebuildPresets(); }
+        patchBox.setSelectedId(i+1,juce::dontSendNotification);
     }
-    if (sortMode == 1) std::stable_sort(visiblePresets.begin(), visiblePresets.end(), [this](int a, int b) { return presetNames[a].compareIgnoreCase(presetNames[b]) < 0; });
-    else if (sortMode == 2) std::stable_sort(visiblePresets.begin(), visiblePresets.end(), [this](int a, int b) { return categoryForPreset(a) < categoryForPreset(b); });
-    presetList.updateContent();
-    presetList.repaint();
-    presetInfo.setText(juce::String(visiblePresets.size()) + " patches  /  screamsouljah & sinnydreamboy", juce::dontSendNotification);
 }
-
-void RastamanchikAudioProcessorEditor::selectPreset(int index) {
-    if (index < 0 || index >= presetCount) return;
-    processor.setCurrentProgram(index);
-    presetBox.setSelectedId(index + 1, juce::dontSendNotification);
-    favouriteButton.setButtonText(favourites[(size_t)index] ? "★" : "☆");
-    repaint();
+void RastamanchikAudioProcessorEditor::mutate() {
+    history.push_back(processor.parameters.copyState());
+    if (history.size()>16) history.erase(history.begin());
+    const std::array<const char*,9> ids{"cutoff","resonance","drive","sub","width","chorus","delay","reverb","lfoDepth"};
+    for (const auto* id : ids) if (auto* p=processor.parameters.getParameter(id)) {
+        const float delta=(random.nextFloat()-0.5f)*0.28f;
+        p->beginChangeGesture(); p->setValueNotifyingHost(juce::jlimit(0.0f,1.0f,p->getValue()+delta+(juce::String(id)=="delay" ? 0.12f : 0.0f))); p->endChangeGesture();
+    }
+    for (const auto* id : {"chorusOn","delayOn","reverbOn"}) if (auto* p=processor.parameters.getParameter(id)) {
+        p->beginChangeGesture(); p->setValueNotifyingHost(1.0f); p->endChangeGesture();
+    }
 }
-
-int RastamanchikAudioProcessorEditor::getNumRows() { return (int)visiblePresets.size(); }
-
-void RastamanchikAudioProcessorEditor::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) {
-    if (row < 0 || row >= (int)visiblePresets.size()) return;
-    const int i = visiblePresets[(size_t)row];
-    const bool current = i == processor.getCurrentProgram();
-    g.fillAll(selected || current ? panel2 : panel);
-    if (current) { g.setColour(green); g.fillRect(0, 0, 3, h); }
-    g.setColour(favourites[(size_t)i] ? gold : cream);
-    g.setFont(juce::Font(juce::FontOptions(12.0f, current ? juce::Font::bold : juce::Font::plain)));
-    g.drawText(presetNames[i], 12, 0, juce::jmax(90, w - 260), h, juce::Justification::centredLeft, true);
-    g.setColour(muted);
-    g.setFont(juce::Font(juce::FontOptions(10.0f)));
-    g.drawText(categoryForPreset(i), w - 118, 0, 110, h, juce::Justification::centredLeft, true);
+void RastamanchikAudioProcessorEditor::undo() {
+    if (history.empty()) return;
+    processor.parameters.replaceState(history.back()); history.pop_back();
 }
-
-void RastamanchikAudioProcessorEditor::listBoxItemClicked(int row, const juce::MouseEvent&) {
-    if (row >= 0 && row < (int)visiblePresets.size()) selectPreset(visiblePresets[(size_t)row]);
+void RastamanchikAudioProcessorEditor::savePatch() {
+    chooser=std::make_unique<juce::FileChooser>("Save patch",juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Rastamanchik.rasta"),"*.rasta");
+    juce::Component::SafePointer<RastamanchikAudioProcessorEditor> safe(this);
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,
+        [safe](const juce::FileChooser& fc) { if (safe==nullptr) return; const auto f=fc.getResult();
+            if (f!=juce::File{}) { auto xml=safe->processor.parameters.copyState().createXml(); if (xml) xml->writeTo(f); } });
 }
-void RastamanchikAudioProcessorEditor::listBoxItemDoubleClicked(int row, const juce::MouseEvent&) {
-    if (row >= 0 && row < (int)visiblePresets.size()) { selectPreset(visiblePresets[(size_t)row]); browserOpen = false; resized(); repaint(); }
+void RastamanchikAudioProcessorEditor::loadPatch() {
+    chooser=std::make_unique<juce::FileChooser>("Load patch",juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),"*.rasta");
+    juce::Component::SafePointer<RastamanchikAudioProcessorEditor> safe(this);
+    chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
+        [safe](const juce::FileChooser& fc) { if (safe==nullptr) return; auto xml=juce::XmlDocument::parse(fc.getResult());
+            if (xml && xml->hasTagName(safe->processor.parameters.state.getType())) {
+                safe->history.push_back(safe->processor.parameters.copyState());
+                safe->processor.parameters.replaceState(juce::ValueTree::fromXml(*xml)); } });
 }
-
-void RastamanchikAudioProcessorEditor::addKnob(juce::Slider& s, const juce::String& name, const juce::String& id) {
-    s.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 66, 18);
-    s.setColour(juce::Slider::rotarySliderFillColourId, green);
-    s.setColour(juce::Slider::rotarySliderOutlineColourId, muted.withAlpha(0.22f));
-    s.setColour(juce::Slider::thumbColourId, gold);
-    s.setColour(juce::Slider::textBoxTextColourId, cream);
-    s.setColour(juce::Slider::textBoxBackgroundColourId, panel2);
-    s.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    s.setName(name);
-    addAndMakeVisible(s);
-    attachments.push_back(std::make_unique<SliderAttachment>(processor.parameters, id, s));
-}
-
 void RastamanchikAudioProcessorEditor::timerCallback() {
-    processor.copyScopeData(scopeSamples.data(), static_cast<int>(scopeSamples.size()));
-    const float level = processor.getOutputLevel();
-    smoothedLevel = smoothedLevel * 0.72f + level * 0.28f;
-    puffPhase += 0.075f + smoothedLevel * 0.45f;
-    if (puffPhase > juce::MathConstants<float>::twoPi) puffPhase -= juce::MathConstants<float>::twoPi;
-    repaint(0, 0, getWidth(), 118);
+    const int current=processor.getCurrentProgram();
+    if (patchBox.getSelectedId()!=current+1 && std::find(visiblePrograms.begin(),visiblePrograms.end(),current)!=visiblePrograms.end())
+        patchBox.setSelectedId(current+1,juce::dontSendNotification);
+    undoButton.setEnabled(!history.empty());
 }
-
 void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
-    g.fillAll(ink);
-    auto area = getLocalBounds();
-    g.setColour(panel);
-    g.fillRoundedRectangle(16.0f, 122.0f, (float)getWidth() - 32.0f, 198.0f, 9.0f);
-    g.fillRoundedRectangle(16.0f, 332.0f, (float)getWidth() - 32.0f, 218.0f, 9.0f);
-    g.fillRoundedRectangle(16.0f, 562.0f, (float)getWidth() - 32.0f, 106.0f, 9.0f);
-    g.setColour(panel2);
-    g.fillRoundedRectangle(28.0f, 150.0f, (float)getWidth() - 56.0f, 1.0f, 0.5f);
-    g.setColour(green); g.fillRect(16.0f, 116.0f, 3.0f, 198.0f);
-    g.setColour(red); g.fillRect(16.0f, 326.0f, 3.0f, 218.0f);
-    g.setColour(gold); g.fillRect(16.0f, 556.0f, 3.0f, 106.0f);
-    g.setColour(muted);
-    g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
-    g.drawText("SYNTH ENGINE  /  OSCILLATOR + FILTER + ENVELOPE", 30, 128, 420, 18, juce::Justification::left);
-    g.drawText("MOVEMENT  /  LFO + WIDTH + DUB EFFECTS", 30, 338, 390, 18, juce::Justification::left);
-    g.drawText("PERFORMANCE  /  MIDI KEYBOARD", 30, 568, 280, 18, juce::Justification::left);
-
-    // Real-time mono output scope: samples are copied from the processor's post-FX ring buffer.
-    const juce::Rectangle<float> scope(28.0f, 76.0f, juce::jmax(180.0f, (float)getWidth() - 200.0f), 32.0f);
-    g.setColour(panel);
-    g.fillRoundedRectangle(scope, 4.0f);
-    g.setColour(green.withAlpha(0.28f));
-    g.drawHorizontalLine((int)(scope.getCentreY()), scope.getX() + 4.0f, scope.getRight() - 4.0f);
-    juce::Path waveform;
-    const float amplitude = scope.getHeight() * 0.43f;
-    const float xStep = scope.getWidth() / (float)(scopeSamples.size() - 1);
-    for (size_t i = 0; i < scopeSamples.size(); ++i) {
-        const float x = scope.getX() + (float)i * xStep;
-        const float y = scope.getCentreY() - juce::jlimit(-1.0f, 1.0f, scopeSamples[i]) * amplitude;
-        if (i == 0) waveform.startNewSubPath(x, y); else waveform.lineTo(x, y);
+    g.fillAll(bg);
+    for (const auto* name : {"bg_clef.png","bg_rasta.png","bg_runner.png"}) {
+        auto im=asset(name); if (im.isValid()) { g.setOpacity(0.06f); g.drawImageWithin(im,0,44,1120,594,juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
     }
-    g.setColour(green.brighter(0.25f));
-    g.strokePath(waveform, juce::PathStrokeType(1.35f));
-
-    const auto character = juce::Rectangle<int>(getWidth() - 145, 8, 118, 102);
-    g.setColour(panel); g.fillRoundedRectangle(character.toFloat(), 8.0f);
-    g.setColour(gold.withAlpha(0.3f)); g.drawRoundedRectangle(character.toFloat(), 8.0f, 1.0f);
-    if (characterArt != nullptr) characterArt->drawWithin(g, juce::Rectangle<float>((float)getWidth() - 138.0f, 11.0f, 104.0f, 92.0f), juce::RectanglePlacement::centred, 1.0f);
-    if (smoothedLevel > 0.008f) {
-        const float puff = 3.0f + 8.0f * (0.5f + 0.5f * std::sin(puffPhase));
-        const float sx = (float)getWidth() - 68.0f + 2.0f * std::sin(puffPhase * 0.7f);
-        const float sy = 62.0f - std::fmod(puffPhase * 4.0f, 23.0f);
-        g.setColour(cream.withAlpha(juce::jlimit(0.08f, 0.4f, smoothedLevel * 1.8f)));
-        g.drawEllipse(sx, sy, puff, puff, 1.2f);
-    }
-
-    if (browserOpen) {
-        const auto overlay = getLocalBounds().reduced(18).withTop(118).withBottom(getHeight() - 22);
-        g.setColour(ink.withAlpha(0.985f)); g.fillRoundedRectangle(overlay.toFloat(), 10.0f);
-        g.setColour(green.withAlpha(0.65f)); g.drawRoundedRectangle(overlay.toFloat(), 10.0f, 1.2f);
-        g.setColour(cream); g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
-        g.drawText("PATCH LIBRARY", overlay.getX() + 14, overlay.getY() + 8, 190, 22, juce::Justification::left);
-        g.setColour(muted); g.setFont(juce::Font(juce::FontOptions(10.0f)));
-        g.drawText("NAME", overlay.getX() + 18, overlay.getY() + 92, 250, 20, juce::Justification::left);
-        g.drawText("PROGRAM FAMILY", overlay.getRight() - 250, overlay.getY() + 92, 110, 20, juce::Justification::left);
-        g.drawText("AUTHOR / BANK / DATE: NOT STORED", overlay.getRight() - 140, overlay.getY() + 92, 130, 20, juce::Justification::left);
+    auto panel=[&g](juce::Rectangle<float> r,const juce::String& title,juce::Colour accent) {
+        g.setColour(card); g.fillRoundedRectangle(r,5.0f); g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),5.0f,1.0f);
+        g.setColour(accent); g.setFont(juce::FontOptions(11.0f).withStyle("Bold"));
+        g.drawText(title,(int)r.getX()+10,(int)r.getY()+4,(int)r.getWidth()-20,18,juce::Justification::centredLeft); };
+    panel({0,0,1120,44},"",gold);
+    g.setColour(gold); g.setFont(juce::FontOptions(20.0f).withStyle("Bold"));
+    g.drawText("RASTAMANCHIK",12,0,190,44,juce::Justification::centredLeft);
+    panel({12,52,318,167},"MACROS / A",gold); panel({790,52,318,167},"MACROS / B",green);
+    panel({12,229,1096,194},"01 / SYNTHESIS",gold);
+    panel({12,433,1096,194},"02 / MODULATION & FX",green);
+    panel({12,635,1096,81},"",gold);
+    const char* titles[]={"AMP ENV","FILTER","TONE SHAPER","OSCILLATOR","LFO","CHORUS","DUB DELAY","REVERB"};
+    for (int i=0;i<8;++i) {
+        const int x=20+(i%4)*272, y=i<4 ? 253 : 457;
+        panel({(float)x,(float)y,264, i<4 ? 162.0f : 162.0f},titles[i],i<4 ? gold : green);
     }
 }
-
+void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> area,const std::vector<int>& controls) {
+    juce::ignoreUnused(index);
+    const int cell=area.getWidth()/juce::jmax(1,(int)controls.size());
+    for (size_t i=0;i<controls.size();++i)
+        knobs[(size_t)controls[i]]->setBounds(area.getX()+(int)i*cell,area.getY(),cell,area.getHeight());
+}
 void RastamanchikAudioProcessorEditor::resized() {
-    const int w = getWidth();
-    brand.setBounds(24, 10, 290, 34);
-    subtitle.setBounds(27, 44, 315, 17);
-    presetLabel.setBounds(330, 16, 46, 18);
-    previousButton.setBounds(376, 13, 30, 28);
-    const int presetWidth = juce::jlimit(150, 280, w - 690);
-    presetBox.setBounds(410, 12, presetWidth, 30);
-    nextButton.setBounds(presetBox.getRight() + 4, 13, 30, 28);
-    favouriteButton.setBounds(nextButton.getRight() + 4, 13, 34, 28);
-    browserButton.setBounds(favouriteButton.getRight() + 6, 13, 86, 28);
-    waveBox.setBounds(330, 47, 110, 26);
-    mutateModeBox.setBounds(448, 47, 112, 26);
-    mutateIntensity.setBounds(566, 47, 120, 26);
-    mutateButton.setBounds(692, 47, 72, 26);
-    undoMutationButton.setBounds(770, 47, 58, 26);
-    savePresetButton.setBounds(834, 47, 112, 26);
-    favouritesOnlyButton.setBounds(950, 47, 120, 26);
-    keyboard.setBounds(30, 591, w - 60, 59);
-
-    const int left = 28, gap = 6;
-    const int cell = (w - 56 - 7 * gap) / 8;
-    juce::Slider* top[]{&attack, &decay, &sustain, &release, &cutoff, &resonance, &drive, &sub};
-    for (int i = 0; i < 8; ++i) top[i]->setBounds(left + i * (cell + gap), 164, cell, 142);
-    const int cell2 = (w - 56 - 6 * gap) / 7;
-    juce::Slider* lower[]{&lfoRate, &lfoDepth, &width, &chorus, &delay, &reverb, &master};
-    for (int i = 0; i < 7; ++i) lower[i]->setBounds(left + i * (cell2 + gap), 370, cell2, 145);
-    chorusOn.setBounds(30 + cell2 * 3 + gap * 3, 514, 98, 22);
-    delayOn.setBounds(30 + cell2 * 4 + gap * 4, 514, 110, 22);
-    reverbOn.setBounds(30 + cell2 * 5 + gap * 5, 514, 100, 22);
-
-    const auto overlay = getLocalBounds().reduced(18).withTop(118).withBottom(getHeight() - 22);
-    const int ox = overlay.getX(), oy = overlay.getY(), ow = overlay.getWidth();
-    categoryBox.setBounds(ox + 14, oy + 38, 150, 28);
-    bankBox.setBounds(ox + 172, oy + 38, 160, 28);
-    searchBox.setBounds(ox + 340, oy + 38, juce::jmax(120, ow - 560), 28);
-    sortBox.setBounds(ox + ow - 210, oy + 38, 196, 28);
-    presetList.setBounds(ox + 12, oy + 116, ow - 24, juce::jmax(100, overlay.getHeight() - 158));
-    presetInfo.setBounds(ox + 14, overlay.getBottom() - 30, ow - 28, 20);
-    categoryBox.setVisible(browserOpen); bankBox.setVisible(browserOpen); searchBox.setVisible(browserOpen);
-    sortBox.setVisible(browserOpen); presetList.setVisible(browserOpen); presetInfo.setVisible(browserOpen);
+    prev.setBounds(204,7,27,30); patchBox.setBounds(234,7,205,30); next.setBounds(442,7,27,30);
+    categoryBox.setBounds(475,7,130,30); save.setBounds(610,7,54,30); init.setBounds(668,7,48,30);
+    load.setBounds(720,7,50,30); trip.setBounds(778,7,145,30); undoButton.setBounds(929,7,64,30);
+    placeCard(0,{20,84,302,124},{15,16,17});
+    placeCard(0,{798,84,302,124},{18,19,20});
+    hud.setBounds(340,52,440,167);
+    placeCard(0,{24,275,252,130},{0,1,2,3});
+    placeCard(1,{296,275,252,130},{4,5});
+    placeCard(2,{568,275,252,130},{6,7,8});
+    waveBox.setBounds(851,296,222,30);
+    placeCard(4,{296,480,252,108},{13,14});
+    placeCard(5,{568,480,252,108},{9});
+    placeCard(6,{840,480,252,108},{10});
+    placeCard(7,{24,480,252,108},{11,12});
+    chorusOn.setBounds(641,591,104,22); delayOn.setBounds(913,591,104,22); reverbOn.setBounds(95,591,104,22);
+    keyboard.setBounds(20,639,1080,74);
 }

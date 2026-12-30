@@ -1,59 +1,71 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include <array>
+#include <memory>
+#include <vector>
 
 class RastamanchikAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                               private juce::Timer,
-                                               private juce::ListBoxModel {
+                                               private juce::Timer
+{
 public:
     explicit RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor&);
+    ~RastamanchikAudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
-
 private:
-    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
-
+    using APVTS = juce::AudioProcessorValueTreeState;
+    struct Knob final : juce::Component
+    {
+        Knob(APVTS&, const char* id, const juce::String& caption, juce::Colour accent, int diameter);
+        void resized() override;
+        juce::Label label;
+        juce::Slider slider;
+        std::unique_ptr<APVTS::SliderAttachment> attachment;
+        int size;
+    };
+    class Theme final : public juce::LookAndFeel_V4
+    {
+    public:
+        Theme();
+        void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
+    };
+    class Hud final : public juce::Component, private juce::Timer
+    {
+    public:
+        explicit Hud(RastamanchikAudioProcessor&);
+        void paint(juce::Graphics&) override;
+    private:
+        void timerCallback() override;
+        RastamanchikAudioProcessor& processor;
+        juce::Image mascot, joint, sun, badge;
+        struct Puff { float x = 0, y = 0, life = 0; };
+        std::array<Puff, 24> puffs{};
+        juce::Random random;
+        float level = 0, approach = 0, phase = 0;
+        int tick = 0;
+    };
     void timerCallback() override;
-    int getNumRows() override;
-    void paintListBoxItem(int, juce::Graphics&, int, int, bool) override;
-    void listBoxItemClicked(int, const juce::MouseEvent&) override;
-    void listBoxItemDoubleClicked(int, const juce::MouseEvent&) override;
-    void refreshPresetList();
+    void rebuildPresets();
     void selectPreset(int);
-    void addKnob(juce::Slider&, const juce::String&, const juce::String&);
-    juce::String categoryForPreset(int) const;
-
+    void mutate();
+    void undo();
+    void savePatch();
+    void loadPatch();
+    void placeCard(int index, juce::Rectangle<int> area, const std::vector<int>& controls);
     RastamanchikAudioProcessor& processor;
-    juce::ComboBox presetBox, waveBox, categoryBox, bankBox, sortBox;
-    juce::TextEditor searchBox;
-    juce::TextButton browserButton{"BROWSER"}, favouriteButton{"☆"}, previousButton{"‹"}, nextButton{"›"};
-    juce::TextButton mutateButton{"MUTATE"}, undoMutationButton{"UNDO"}, savePresetButton{"SAVE PATCH"}, favouritesOnlyButton{"FAVOURITES"};
-    juce::ComboBox mutateModeBox;
-    juce::Slider mutateIntensity;
-    juce::ValueTree mutationSnapshot;
-    std::unique_ptr<juce::FileChooser> presetChooser;
-    juce::ListBox presetList;
+    Theme theme;
+    Hud hud;
     juce::MidiKeyboardComponent keyboard;
-    juce::Label brand, subtitle, presetLabel, presetInfo;
-    juce::Slider attack, decay, sustain, release, cutoff, resonance, drive, sub;
-    juce::Slider width, chorus, delay, reverb, master, lfoRate, lfoDepth;
-    juce::ToggleButton chorusOn{"CHORUS"}, delayOn{"DUB DELAY"}, reverbOn{"REVERB"};
-    std::vector<std::unique_ptr<SliderAttachment>> attachments;
-    std::unique_ptr<ButtonAttachment> chorusAttachment, delayAttachment, reverbAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> waveAttachment;
-    std::unique_ptr<juce::Drawable> characterArt;
-    juce::StringArray presetNames;
-    std::vector<bool> favourites;
-    std::vector<int> visiblePresets;
-    juce::String selectedCategory{"All"}, searchText;
-    int sortMode = 0;
-    bool favouritesOnly = false, browserOpen = false;
-    std::array<float, 256> scopeSamples{};
-    float smoothedLevel = 0.0f, puffPhase = 0.0f;
-    juce::Colour ink{0xff10110f}, panel{0xff191b18}, panel2{0xff252822};
-    juce::Colour red{0xffe33425}, gold{0xfff2b72f}, green{0xff20a34a};
-    juce::Colour cream{0xffe9e7df}, muted{0xff92958c};
-
+    juce::ComboBox patchBox, categoryBox, waveBox;
+    juce::TextButton prev{"<"}, next{">"}, save{"SAVE"}, init{"INIT"}, trip{"TRIP / MUTATE"}, undoButton{"UNDO"}, load{"LOAD"};
+    juce::ToggleButton chorusOn{"ON"}, delayOn{"ON"}, reverbOn{"ON"};
+    std::vector<std::unique_ptr<Knob>> knobs;
+    std::array<std::unique_ptr<APVTS::ButtonAttachment>, 3> fxAttachments;
+    std::unique_ptr<APVTS::ComboBoxAttachment> waveAttachment;
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::vector<int> visiblePrograms;
+    std::vector<juce::ValueTree> history;
+    juce::Random random;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RastamanchikAudioProcessorEditor)
 };
