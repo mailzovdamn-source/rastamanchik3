@@ -40,6 +40,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     p.add(std::make_unique<P>("lfoDepth", "LFO Depth", 0.0f, 1.0f, 0.0f));
     p.add(std::make_unique<C>("wave", "Oscillator", juce::StringArray{"Saw", "Pulse", "Triangle", "Sine"}, 0));
     p.add(std::make_unique<juce::AudioParameterChoice>("voiceMode", "Voice Mode", juce::StringArray{"Mono", "Poly"}, 0));
+    p.add(std::make_unique<juce::AudioParameterInt>("unisonVoices", "Unison Voices", 1, 16, 1));
+    p.add(std::make_unique<P>("detuneRange", "Detune Range", 0.0f, 100.0f, 12.0f));
+    p.add(std::make_unique<P>("detuneBlend", "Detune Blend", 0.0f, 1.0f, 0.5f));
+    p.add(std::make_unique<P>("unisonWidth", "Unison Width", 0.0f, 1.0f, 0.5f));
+    p.add(std::make_unique<P>("bendUp", "Pitch Bend Up", 0.0f, 24.0f, 2.0f));
+    p.add(std::make_unique<P>("bendDown", "Pitch Bend Down", 0.0f, 24.0f, 2.0f));
+    p.add(std::make_unique<C>("detuneCurve", "Detune Curve", juce::StringArray{"Linear", "Exponential", "Super"}, 0));
     return p;
 }
 
@@ -52,11 +59,11 @@ RastamanchikAudioProcessor::RastamanchikAudioProcessor()
     for (auto& sample : scopeBuffer) sample.store(0.0f, std::memory_order_relaxed);
 }
 
-const std::array<const char*, 20>& RastamanchikAudioProcessor::parameterIds() noexcept
+const std::array<const char*, 27>& RastamanchikAudioProcessor::parameterIds() noexcept
 {
-    static const std::array<const char*, 20> ids{{
+    static const std::array<const char*, 27> ids{{
         "attack", "decay", "sustain", "release", "cutoff", "resonance", "drive", "sub", "width",
-        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode"
+        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode", "unisonVoices", "detuneRange", "detuneBlend", "unisonWidth", "bendUp", "bendDown", "detuneCurve"
     }};
     return ids;
 }
@@ -164,7 +171,7 @@ void RastamanchikAudioProcessor::applyStateSafely(const juce::ValueTree& state) 
     try {
         if (!state.isValid() || !state.hasType(parameters.state.getType())) return;
         // Read into a temporary array first. Missing or invalid entries use defaults.
-        std::array<float, 20> values{};
+        std::array<float, 27> values{};
         const auto& ids = parameterIds();
         for (size_t i = 0; i < ids.size(); ++i) {
             auto* p = parameters.getParameter(ids[i]);
@@ -270,6 +277,7 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         heldKeyCount.store(held, std::memory_order_relaxed);
         if (before > 0 && held == 0) releaseSerial.fetch_add(1, std::memory_order_relaxed);
         const int note = juce::jlimit(0, 127, m.getNoteNumber());
+        if (m.isPitchWheel()) pitchWheel=(static_cast<float>(m.getPitchWheelValue())-8192.0f)/8192.0f;
         if (m.isAllNotesOff() || m.isAllSoundOff()) {
             gate = false; adsr.reset();
             for (auto& v : voices) { v.envelope.reset(); v.held = false; v.note = -1; }
@@ -305,7 +313,13 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     const float norm = 1.0f / juce::jmax(0.001f, std::tanh(drive));
     const float twoPi = juce::MathConstants<float>::twoPi;
     auto increment = [this](int note) { return juce::MathConstants<float>::twoPi * static_cast<float>(juce::MidiMessage::getMidiNoteInHertz(juce::jlimit(0,127,note))) / static_cast<float>(sampleRate); };
-    const float monoInc = increment(activeNote < 0 ? 33 : activeNote);
+    const int unison=juce::jlimit(1,16,static_cast<int>(val("unisonVoices",1,16,1)));
+    const float detune=val("detuneRange",0,100,12)*0.01f;
+    const float blend=val("detuneBlend",0,1,0.5f), spread=val("unisonWidth",0,1,0.5f);
+    const int curve=static_cast<int>(val("detuneCurve",0,2,0));
+    const float bend=pitchWheel >= 0 ? pitchWheel*val("bendUp",0,24,2) : pitchWheel*val("bendDown",0,24,2);
+    const float bendRatio=std::pow(2.0f,bend/12.0f);
+    const float monoInc = increment(activeNote < 0 ? 33 : activeNote)*bendRatio;
     std::array<float, 8> increments{};
     if (poly) for (size_t v = 0; v < voices.size(); ++v) increments[v] = increment(juce::jmax(0,voices[v].note));
     for (int i = 0; i < samples; ++i) {
@@ -314,17 +328,26 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         const float fc = juce::jlimit(20.0f, nyquistLimit, cutoff * (1 + mod * depth * 0.8f));
         filterL.setCutoffFrequency(fc); filterR.setCutoffFrequency(fc);
         float left = 0, right = 0;
-        auto render = [&](float& a, float& b, float& sub, float inc, float e) {
-            const float x = osc(a), y = osc(b), z = std::sin(sub) * subLevel * 0.52f;
-            a = std::fmod(a + inc, twoPi); b = std::fmod(b + inc * 1.003f, twoPi); sub = std::fmod(sub + inc * 0.5f, twoPi);
-            left += (x * 0.54f + y * 0.23f + z) * e;
-            right += (x * 0.23f + y * 0.54f + z) * e;
+        auto render = [&](size_t voiceIndex, float inc, float e) {
+            auto& bank=unisonPhases[voiceIndex];
+            for (int u=0;u<unison;++u) {
+                const float pan=unison==1 ? 0.0f : 2.0f*static_cast<float>(u)/static_cast<float>(unison-1)-1.0f;
+                float shaped=pan;
+                if (curve==1) shaped=std::copysign(pan*pan,pan);
+                if (curve==2) shaped=std::copysign(std::pow(std::abs(pan),0.5f),pan);
+                const float step=inc*std::pow(2.0f,shaped*detune/12.0f);
+                auto& p=bank[static_cast<size_t>(u)];
+                const float x=osc(p.a), y=osc(p.b), z=std::sin(p.sub)*subLevel*0.52f;
+                p.a=std::fmod(p.a+step,twoPi); p.b=std::fmod(p.b+step*1.003f,twoPi); p.sub=std::fmod(p.sub+step*0.5f,twoPi);
+                const float weight=(unison==1 ? 1.0f : (u==0 ? 1.0f-blend*0.5f : blend+0.1f))/static_cast<float>(unison==1 ? 1 : 1+unison/2);
+                const float l=(x*0.54f+y*0.23f+z)*e*weight, r=(x*0.23f+y*0.54f+z)*e*weight;
+                left+=l*(1.0f-pan*spread*0.5f); right+=r*(1.0f+pan*spread*0.5f);
+            }
         };
         if (poly) {
-            for (size_t v = 0; v < voices.size(); ++v) if (voices[v].envelope.isActive()) {
-                auto& voice = voices[v]; render(voice.a,voice.b,voice.sub,increments[v],voice.envelope.getNextSample());
-            }
-        } else render(oscPhaseA,oscPhaseB,phase,monoInc,adsr.getNextSample());
+            for (size_t v=0;v<voices.size();++v) if (voices[v].envelope.isActive())
+                render(v,increments[v],voices[v].envelope.getNextSample());
+        } else render(8,monoInc,adsr.getNextSample());
         const float l = filterL.processSample(0,std::tanh(left * drive) * norm);
         const float r = filterR.processSample(0,std::tanh(right * drive) * norm);
         const float mid = (l+r)*0.5f, side = (l-r)*0.5f*width;

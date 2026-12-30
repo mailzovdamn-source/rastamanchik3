@@ -53,7 +53,7 @@ private:
         std::array<Puff, 64> puffs{};
         juce::Random random;
         float level = 0, approach = 0, phase = 0;
-        float cycle = 0, exhale = 0;
+        float cycle = 0, exhale = 0, pallor = 0;
 
         uint32_t lastRelease = 0;
         int tick = 0;
@@ -76,6 +76,15 @@ private:
     std::unique_ptr<APVTS::ComboBoxAttachment> voiceAttachment;
     juce::TextButton poseButton{"POSE"};
     void showPoseControls();
+    void showBrowser();
+    void showSettings();
+    void toggleFavourite();
+    void refreshHeader();
+    void bankAction(int);
+    juce::String presetTag(int) const;
+    juce::TextButton browserButton{"PRESETS  v"}, favouriteButton{"♥"}, diceButton{"⚄"}, settingsButton{"⚙"};
+    juce::StringArray favourites;
+    juce::ApplicationProperties uiProperties;
     juce::TextButton prev{"<"}, next{">"}, save{"SAVE"}, init{"INIT"}, trip{"TRIP / MUTATE"}, undoButton{"UNDO"}, load{"LOAD"};
     juce::ToggleButton chorusOn{"ON"}, delayOn{"ON"}, reverbOn{"ON"};
     std::vector<std::unique_ptr<Knob>> knobs;
