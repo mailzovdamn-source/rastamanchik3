@@ -154,7 +154,14 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
         return image;
     };
     mascot=render(BinaryData::mascot_svg,BinaryData::mascot_svgSize);
-    hand=render(BinaryData::mascot_hand_svg,BinaryData::mascot_hand_svgSize);
+    // Recolour only exposed skin. The hat, glasses, hair and clothing stay unchanged.
+    auto sickSvg=juce::String::createStringFromData(BinaryData::mascot_svg,BinaryData::mascot_svgSize)
+        .replace("#ad6945","#a48670").replace("#c58254","#b49a82");
+    // Replace the smile with a strained, downturned mouth in the sick pose.
+    sickSvg=sickSvg.replace("M100 81L95 98 106 99M91 112Q106 120 119 108",
+                           "M100 81L95 98 106 99M93 117Q105 108 118 115");
+    const auto sickBytes=sickSvg.toRawUTF8();
+    unwellMascot=render(sickBytes,static_cast<size_t>(sickSvg.getNumBytesAsUTF8()));
     sun=asset("bg_rasta2.jpg"); badge=asset("badge_advisory.jpg");
     lastRelease=processor.getReleaseSerial();
     startTimerHz(45);
@@ -203,18 +210,11 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     const float artW=240.0f*scale, artX=std::round((r.getWidth()-artW)*0.5f), artY=std::round(floorY-artH);
     g.saveState();
     g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
-    // Preserve the original silhouette and palette; only the joint is added at the lips.
+    // Crossfade between two skin/expression poses; no white wash over the artwork.
     if (mascot.isValid()) {
         g.setOpacity(1.0f); g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
-        if (pallor>0.0f) {
-            // Tint only the artwork's alpha mask, never the background.
-            g.saveState();
-            auto tinted=mascot.createCopy();
-            for (int y=0;y<tinted.getHeight();++y) for (int x=0;x<tinted.getWidth();++x) {
-                const auto c=tinted.getPixelAt(x,y);
-                if (c.getAlpha()>0) tinted.setPixelAt(x,y,c.interpolatedWith(juce::Colour(0xffd9c9b6).withAlpha(c.getFloatAlpha()),pallor*0.72f));
-            }
-            g.drawImage(tinted,{0.0f,0.0f,240.0f,180.0f}); g.restoreState();
+        if (unwellMascot.isValid() && pallor>0.0f) {
+            g.setOpacity(pallor); g.drawImage(unwellMascot,{0.0f,0.0f,240.0f,180.0f}); g.setOpacity(1.0f);
         }
     }
     // Mouth endpoint (108,113), below the glasses. No hand layer.
