@@ -160,17 +160,18 @@ void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
 }
 void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     const auto r=getLocalBounds().toFloat();
-    g.setColour(card); g.fillRoundedRectangle(r,7.0f);
+
     g.saveState();
     juce::Path clip; clip.addRoundedRectangle(r.reduced(1.0f),7.0f); g.reduceClipRegion(clip);
     if (sun.isValid()) {
-        g.setOpacity(0.14f); g.drawImageWithin(sun,0,0,getWidth(),getHeight(),juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination); g.setOpacity(1.0f);
+        g.setOpacity(0.14f); g.drawImageWithin(sun,0,0,getWidth(),getHeight(),juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+        g.setOpacity(1.0f);
     }
-    const float floorY=std::round(r.getBottom()-12.0f);
-    g.setColour(juce::Colour(0xff101316).withAlpha(0.82f)); g.fillRect(1.0f,floorY,r.getWidth()-2.0f,r.getBottom()-floorY);
-    g.setColour(gold.withAlpha(0.36f)); g.drawHorizontalLine(static_cast<int>(floorY),1.0f,r.getWidth()-1.0f);
-    const float artH=juce::jmax(1.0f,r.getHeight()-8.0f), scale=artH/180.0f;
-    const float artW=240.0f*scale, artX=std::round((r.getWidth()-artW)*0.5f), artY=std::round(floorY-artH+3.0f);
+    // No overlay or stage: the original Rasta image remains visible behind the figure.
+    const float floorY=r.getBottom()-2.0f;
+
+    const float artH=juce::jmax(1.0f,r.getHeight()-4.0f), scale=artH/180.0f;
+    const float artW=240.0f*scale, artX=std::round((r.getWidth()-artW)*0.5f), artY=std::round(floorY-artH);
     g.saveState();
     g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
     if (mascot.isValid()) g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
