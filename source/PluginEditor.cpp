@@ -438,7 +438,8 @@ void RastamanchikAudioProcessorEditor::mutate(int mode)
         for (const auto* id : {"cutoff","resonance","drive","sub","width","chorus","delay","reverb","lfoRate","lfoDepth","detuneRange","unisonWidth"})
             change(id,0.6f+random.nextFloat()*0.4f);
         set("resonance",0.65f+random.nextFloat()*0.5f); set("drive",0.55f+random.nextFloat()*0.4f);
-        set("lfoDepth",0.65f+random.nextFloat()*0.35f); set("chorusOn",1); set("delayOn",1); set("reverbOn",1);
+        set("lfoDepth",0.65f+random.nextFloat()*0.35f); set("filterEnvAmount",0.4f+random.nextFloat()*0.6f);
+        set("phaserMix",0.4f+random.nextFloat()*0.6f); set("wahAmount",random.nextFloat()); set("pitchLfo",random.nextFloat()*4.0f); set("chorusOn",1); set("delayOn",1); set("reverbOn",1);
     }
     // Leave master unchanged; wet controls remain bounded to the existing engine ranges.
 }
@@ -616,9 +617,9 @@ void RastamanchikAudioProcessorEditor::showSettings()
         juce::Label founders{"","FOUNDERS"};
         juce::TextButton first{"SINNYDREAMBOY"}, second{"SCREAMSOULJAH"};
         explicit Settings(APVTS& p) {
-            const char* ids[]={"unisonVoices","detuneRange","detuneBlend","unisonWidth","bendUp","bendDown","masterTune"};
-            const char* names[]={"UNISON VOICES","DETUNE (CENTS)","DETUNE BLEND","STEREO WIDTH","PITCH BEND UP","PITCH BEND DOWN","MASTER TUNE (Hz)"};
-            for (int i=0;i<7;++i) {
+            const char* ids[]={"unisonVoices","detuneRange","detuneBlend","unisonWidth","bendUp","bendDown","masterTune","filterAttack","filterDecay","filterSustain","filterRelease","filterEnvAmount","phaserMix","phaserRate","wahAmount","wahRate","pitchLfo"};
+            const char* names[]={"UNISON VOICES","DETUNE (CENTS)","DETUNE BLEND","STEREO WIDTH","PITCH BEND UP","PITCH BEND DOWN","MASTER TUNE (Hz)","FILTER ATTACK","FILTER DECAY","FILTER SUSTAIN","FILTER RELEASE","FILTER ENV AMOUNT","PHASER MIX","PHASER RATE","AUTO WAH","WAH RATE","PITCH LFO (st)"};
+            for (int i=0;i<17;++i) {
                 auto l=std::make_unique<juce::Label>("",names[i]); l->setColour(juce::Label::textColourId,ink); addAndMakeVisible(*l); labels.push_back(std::move(l));
                 auto s=std::make_unique<juce::Slider>(); s->setSliderStyle(juce::Slider::LinearHorizontal); s->setTextBoxStyle(juce::Slider::TextBoxRight,false,48,22);
                 addAndMakeVisible(*s); links.push_back(std::make_unique<APVTS::SliderAttachment>(p,ids[i],*s)); sliders.push_back(std::move(s));
@@ -627,13 +628,13 @@ void RastamanchikAudioProcessorEditor::showSettings()
             founders.setJustificationType(juce::Justification::centred); founders.setColour(juce::Label::textColourId,gold); addAndMakeVisible(founders);
             first.onClick=[] { juce::URL("https://t.me/SinnyDreamBoyBeats").launchInDefaultBrowser(); };
             second.onClick=[] { juce::URL("https://t.me/screamsouljah").launchInDefaultBrowser(); };
-            addAndMakeVisible(first); addAndMakeVisible(second); setSize(410,390);
+            addAndMakeVisible(first); addAndMakeVisible(second); setSize(410,760);
         }
         void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(0xff14161b)); g.setColour(green); g.fillRect(0,0,getWidth()/3,3); g.setColour(gold); g.fillRect(getWidth()/3,0,getWidth()/3,3); g.setColour(red); g.fillRect(getWidth()*2/3,0,getWidth()/3,3); }
         void resized() override {
-            for (int i=0;i<7;++i) { labels[static_cast<size_t>(i)]->setBounds(14,8+i*40,145,22); sliders[static_cast<size_t>(i)]->setBounds(160,8+i*40,235,24); }
-            curve.setBounds(160,290,235,25); founders.setBounds(0,320,410,25);
-            first.setBounds(45,350,155,32); second.setBounds(210,350,155,32);
+            for (int i=0;i<17;++i) { labels[static_cast<size_t>(i)]->setBounds(14,8+i*40,145,22); sliders[static_cast<size_t>(i)]->setBounds(160,8+i*40,235,24); }
+            curve.setBounds(160,690,235,25); founders.setBounds(0,718,410,20);
+            first.setBounds(45,738,155,20); second.setBounds(210,738,155,20);
         }
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Settings>(processor.parameters),settingsButton.getScreenBounds(),nullptr);

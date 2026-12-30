@@ -116,6 +116,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     p.add(std::make_unique<P>("bendDown", "Pitch Bend Down", 0.0f, 24.0f, 2.0f));
     p.add(std::make_unique<C>("detuneCurve", "Detune Curve", juce::StringArray{"Linear", "Exponential", "Super"}, 0));
     p.add(std::make_unique<P>("masterTune", "Master Tune Hz", juce::NormalisableRange<float>(430.0f, 450.0f, 0.01f), 440.0f));
+    p.add(std::make_unique<P>("filterAttack", "Filter Attack", juce::NormalisableRange<float>(0.005f,2.0f,0.001f,0.35f),0.025f));
+    p.add(std::make_unique<P>("filterDecay", "Filter Decay", juce::NormalisableRange<float>(0.01f,3.0f,0.001f,0.4f),0.32f));
+    p.add(std::make_unique<P>("filterSustain", "Filter Sustain", 0.0f,1.0f,0.5f));
+    p.add(std::make_unique<P>("filterRelease", "Filter Release", juce::NormalisableRange<float>(0.01f,4.0f,0.001f,0.4f),0.28f));
+    p.add(std::make_unique<P>("filterEnvAmount", "Filter Envelope Amount", -1.0f,1.0f,0.0f));
+    p.add(std::make_unique<P>("phaserMix", "Phaser Mix", 0.0f,1.0f,0.0f));
+    p.add(std::make_unique<P>("phaserRate", "Phaser Rate", 0.05f,10.0f,0.5f));
+    p.add(std::make_unique<P>("wahAmount", "Auto Wah Amount", 0.0f,1.0f,0.0f));
+    p.add(std::make_unique<P>("wahRate", "Auto Wah Rate", 0.05f,10.0f,1.2f));
+    p.add(std::make_unique<P>("pitchLfo", "Pitch LFO Semitones", 0.0f,12.0f,0.0f));
     return p;
 }
 
@@ -128,11 +138,11 @@ RastamanchikAudioProcessor::RastamanchikAudioProcessor()
     for (auto& sample : scopeBuffer) sample.store(0.0f, std::memory_order_relaxed);
 }
 
-const std::array<const char*, 28>& RastamanchikAudioProcessor::parameterIds() noexcept
+const std::array<const char*, 38>& RastamanchikAudioProcessor::parameterIds() noexcept
 {
-    static const std::array<const char*, 28> ids{{
+    static const std::array<const char*, 38> ids{{
         "attack", "decay", "sustain", "release", "cutoff", "resonance", "drive", "sub", "width",
-        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode", "unisonVoices", "detuneRange", "detuneBlend", "unisonWidth", "bendUp", "bendDown", "detuneCurve", "masterTune"
+        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode", "unisonVoices", "detuneRange", "detuneBlend", "unisonWidth", "bendUp", "bendDown", "detuneCurve", "masterTune", "filterAttack", "filterDecay", "filterSustain", "filterRelease", "filterEnvAmount", "phaserMix", "phaserRate", "wahAmount", "wahRate", "pitchLfo"
     }};
     return ids;
 }
@@ -189,6 +199,11 @@ void RastamanchikAudioProcessor::prepareToPlay(double sr, int maximumBlockSize)
     filterL.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
     filterR.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
     chorus.prepare(spec);
+    phaser.prepare(spec); phaser.setDepth(0.8f); phaser.setCentreFrequency(900.0f); phaser.setFeedback(0.35f);
+    wahL.prepare({sampleRate,spec.maximumBlockSize,1}); wahR.prepare({sampleRate,spec.maximumBlockSize,1});
+    wahL.setType(juce::dsp::StateVariableTPTFilterType::bandpass); wahR.setType(juce::dsp::StateVariableTPTFilterType::bandpass);
+    wahL.setResonance(2.0f); wahR.setResonance(2.0f);
+    filterEnv.setSampleRate(sampleRate); filterEnv.reset(); wahPhase=pitchLfoPhase=0.0f;
     chorus.setCentreDelay(14.0f); chorus.setRate(0.23f); chorus.setDepth(0.18f);
     chorus.setFeedback(0.0f); chorus.setMix(1.0f);
     delay.setMaximumDelayInSamples(static_cast<int>(sampleRate * 2.0));
@@ -222,6 +237,10 @@ void RastamanchikAudioProcessor::setCurrentProgram(int i)
     set("master",0.58f); set("voiceMode",0); set("unisonVoices",1); set("detuneRange",12);
     set("detuneBlend",0.5f); set("unisonWidth",0.5f); set("bendUp",2); set("bendDown",2);
     set("detuneCurve",0); set("masterTune",440);
+    // Existing factory bank uses the new modulation only on matching categories.
+    const juce::String name(p.name);
+    if (name.startsWith("GUITAR FX")) { set("wahAmount",0.65f); set("wahRate",1.3f); set("phaserMix",0.24f); }
+    if (name.startsWith("DUB FX") || name.startsWith("EXPERIMENTAL")) { set("filterEnvAmount",0.45f); set("pitchLfo",0.7f); set("phaserMix",0.3f); }
 }
 const juce::String RastamanchikAudioProcessor::getProgramName(int i)
 {
@@ -244,7 +263,7 @@ void RastamanchikAudioProcessor::applyStateSafely(const juce::ValueTree& state) 
     try {
         if (!state.isValid() || !state.hasType(parameters.state.getType())) return;
         // Read into a temporary array first. Missing or invalid entries use defaults.
-        std::array<float, 28> values{};
+        std::array<float, 38> values{};
         const auto& ids = parameterIds();
         for (size_t i = 0; i < ids.size(); ++i) {
             auto* p = parameters.getParameter(ids[i]);
@@ -322,7 +341,7 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     };
     const bool poly = val("voiceMode", 0, 1, 0) > 0.5f;
     if (poly != wasPoly) {
-        adsr.reset(); activeNote = -1; gate = false;
+        adsr.reset(); filterEnv.reset(); activeNote = -1; gate = false;
         for (auto& v : voices) { v.envelope.reset(); v.note = -1; v.held = false; }
         wasPoly = poly;
     }
@@ -350,9 +369,11 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         heldKeyCount.store(held, std::memory_order_relaxed);
         if (before > 0 && held == 0) releaseSerial.fetch_add(1, std::memory_order_relaxed);
         const int note = juce::jlimit(0, 127, m.getNoteNumber());
+        if (m.isNoteOn()) filterEnv.noteOn();
+        if (m.isNoteOff() && !hasHeldKeys()) filterEnv.noteOff();
         if (m.isPitchWheel()) pitchWheel=(static_cast<float>(m.getPitchWheelValue())-8192.0f)/8192.0f;
         if (m.isAllNotesOff() || m.isAllSoundOff()) {
-            gate = false; adsr.reset();
+            gate = false; adsr.reset(); filterEnv.reset();
             for (auto& v : voices) { v.envelope.reset(); v.held = false; v.note = -1; }
         } else if (poly) {
             if (m.isNoteOn()) {
@@ -366,6 +387,13 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         } else if (m.isNoteOn()) { activeNote = note; gate = true; adsr.noteOn(); }
         else if (m.isNoteOff() && note == activeNote) { gate = false; adsr.noteOff(); }
     }
+    filterEnv.setParameters({val("filterAttack",0.005f,2,0.025f), val("filterDecay",0.01f,3,0.32f),
+                             val("filterSustain",0,1,0.5f), val("filterRelease",0.01f,4,0.28f)});
+    const float envAmount=val("filterEnvAmount",-1,1,0);
+    const float wah=val("wahAmount",0,1,0), wahRate=val("wahRate",0.05f,10,1.2f);
+    const float pitchDepth=val("pitchLfo",0,12,0);
+    const float phaserMix=val("phaserMix",0,1,0), phaserRate=val("phaserRate",0.05f,10,0.5f);
+    phaser.setRate(phaserRate); phaser.setMix(phaserMix);
     const int wave = juce::jlimit(0, 3, static_cast<int>(val("wave", 0, 3, 0)));
     const float rate = val("lfoRate", 0.05f, 12, 0.8f), depth = val("lfoDepth", 0, 1, 0);
     const float cutoff = val("cutoff", 80, 16000, 4800), q = val("resonance", 0.1f, 1.2f, 0.28f);
@@ -398,7 +426,14 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     for (int i = 0; i < samples; ++i) {
         const float mod = std::sin(lfoPhase);
         lfoPhase = std::fmod(lfoPhase + twoPi * rate / static_cast<float>(sampleRate), twoPi);
-        const float fc = juce::jlimit(20.0f, nyquistLimit, cutoff * (1 + mod * depth * 0.8f));
+        const float env=filterEnv.getNextSample();
+        const float fc=juce::jlimit(20.0f,nyquistLimit,cutoff*std::pow(2.0f,envAmount*env*4.0f)*(1+mod*depth*0.8f));
+        pitchLfoPhase=std::fmod(pitchLfoPhase+twoPi*rate/static_cast<float>(sampleRate),twoPi);
+        const float pitchMod=pitchDepth*std::sin(pitchLfoPhase);
+        const float pitchScale=std::pow(2.0f,pitchMod/12.0f) * (poly ? bendRatio : 1.0f);
+        wahPhase=std::fmod(wahPhase+twoPi*wahRate/static_cast<float>(sampleRate),twoPi);
+        const float wahFc=juce::jlimit(80.0f,nyquistLimit,950.0f*std::pow(2.0f,1.8f*std::sin(wahPhase)));
+        wahL.setCutoffFrequency(wahFc); wahR.setCutoffFrequency(wahFc);
         filterL.setCutoffFrequency(fc); filterR.setCutoffFrequency(fc);
         float left = 0, right = 0;
         auto render = [&](size_t voiceIndex, float inc, float e) {
@@ -408,7 +443,7 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
                 float shaped=pan;
                 if (curve==1) shaped=std::copysign(pan*pan,pan);
                 if (curve==2) shaped=std::copysign(std::pow(std::abs(pan),0.5f),pan);
-                const float step=inc*std::pow(2.0f,shaped*detune/12.0f);
+                const float step=inc*pitchScale*std::pow(2.0f,shaped*detune/12.0f);
                 auto& p=bank[static_cast<size_t>(u)];
                 const float x=osc(p.a), y=osc(p.b), z=std::sin(p.sub)*subLevel*0.52f;
                 p.a=std::fmod(p.a+step,twoPi); p.b=std::fmod(p.b+step*1.003f,twoPi); p.sub=std::fmod(p.sub+step*0.5f,twoPi);
@@ -424,11 +459,17 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         const float l = filterL.processSample(0,std::tanh(left * drive) * norm);
         const float r = filterR.processSample(0,std::tanh(right * drive) * norm);
         const float mid = (l+r)*0.5f, side = (l-r)*0.5f*width;
-        buffer.setSample(0,i,mid+side);
-        if (channels > 1) buffer.setSample(1,i,mid-side);
+        float outL=mid+side, outR=mid-side;
+        if (wah>0.001f) {
+            outL=outL*(1-wah)+wahL.processSample(0,outL)*wah;
+            outR=outR*(1-wah)+wahR.processSample(0,outR)*wah;
+        }
+        buffer.setSample(0,i,outL);
+        if (channels > 1) buffer.setSample(1,i,outR);
     }
     juce::dsp::AudioBlock<float> block(buffer);
     juce::dsp::ProcessContextReplacing<float> ctx(block);
+    if (phaserMix>0.001f) phaser.process(ctx);
     const float ch = val("chorusOn", 0, 1, 0) > 0.5f ? val("chorus", 0, 1, 0) : 0;
     const float dl = val("delayOn", 0, 1, 0) > 0.5f ? val("delay", 0, 1, 0) : 0;
     const float rv = val("reverbOn", 0, 1, 0) > 0.5f ? val("reverb", 0, 1, 0) : 0;

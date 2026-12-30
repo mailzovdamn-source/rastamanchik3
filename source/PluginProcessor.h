@@ -45,7 +45,7 @@ public:
 private:
     static constexpr int totalPresets = 67;
     static constexpr int scopeBufferSize = 256;
-    static const std::array<const char*, 28>& parameterIds() noexcept;
+    static const std::array<const char*, 38>& parameterIds() noexcept;
     static float finiteOr(float value, float fallback) noexcept;
     float parameterValue(const char* id, float fallback) const noexcept;
     void setParameterValue(const char* id, float value) noexcept;
@@ -73,6 +73,10 @@ private:
     bool gate = false;
     juce::dsp::StateVariableTPTFilter<float> filterL, filterR;
     juce::dsp::Chorus<float> chorus;
+    juce::dsp::Phaser<float> phaser;
+    juce::dsp::StateVariableTPTFilter<float> wahL, wahR;
+    juce::ADSR filterEnv;
+    float wahPhase=0.0f, pitchLfoPhase=0.0f;
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delay{96000};
     juce::dsp::Reverb reverb;
     juce::ADSR adsr;
