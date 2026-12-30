@@ -270,8 +270,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     addAndMakeVisible(voiceButton);
     voiceButton.onClick=[this] { changeVoiceMode(); };
     setWantsKeyboardFocus(true);
-    addKeyListener(this);
-    keyboard.setKeyPressesToPassThrough(true);
+    keyboard.setWantsKeyboardFocus(false);
     waveBox.addItemList({"SAW","PULSE","TRIANGLE","SINE"},1);
     waveAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.parameters,"wave",waveBox);
     addAndMakeVisible(waveBox);
@@ -296,7 +295,7 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
     startTimerHz(20);
 }
 RastamanchikAudioProcessorEditor::~RastamanchikAudioProcessorEditor() {
-    stopTimer(); removeKeyListener(this); if (chooser) chooser.reset(); setLookAndFeel(nullptr);
+    stopTimer(); if (chooser) chooser.reset(); setLookAndFeel(nullptr);
 }
 void RastamanchikAudioProcessorEditor::rebuildPresets() {
     patchBox.clear(juce::dontSendNotification); visiblePrograms.clear();
@@ -317,7 +316,7 @@ void RastamanchikAudioProcessorEditor::selectPreset(int i) {
         patchBox.setSelectedId(i+1,juce::dontSendNotification);
     }
 }
-void RastamanchikAudioProcessorEditor::Piano::drawWhiteNote(int note,juce::Graphics& g,juce::Rectangle<float> r,bool down,bool over,const juce::Colour& line,const juce::Colour& text)
+void RastamanchikAudioProcessorEditor::Piano::drawWhiteNote(int note,juce::Graphics& g,juce::Rectangle<float> r,bool down,bool over,juce::Colour line,juce::Colour text)
 {
     const auto top=down ? juce::Colour(0xffe7b741) : over ? juce::Colour(0xfff4e5b7) : juce::Colour(0xffeee9dc);
     g.setGradientFill(juce::ColourGradient(top,r.getX(),r.getY(),juce::Colour(0xffb5ad99),r.getX(),r.getBottom(),false)); g.fillRect(r);
@@ -326,7 +325,7 @@ void RastamanchikAudioProcessorEditor::Piano::drawWhiteNote(int note,juce::Graph
     juce::ignoreUnused(text);
     if (note%12==0) { g.setColour(juce::Colour(0xff37342c)); g.setFont(9.0f); g.drawText("C"+juce::String(note/12-1),r.toNearestInt().removeFromBottom(14),juce::Justification::centred); }
 }
-void RastamanchikAudioProcessorEditor::Piano::drawBlackNote(int,juce::Graphics& g,juce::Rectangle<float> r,bool down,bool over,const juce::Colour&)
+void RastamanchikAudioProcessorEditor::Piano::drawBlackNote(int,juce::Graphics& g,juce::Rectangle<float> r,bool down,bool over,juce::Colour)
 {
     auto face=r.reduced(1.0f,0.5f);
     g.setColour(juce::Colour(0xff0b0d0f)); g.fillRoundedRectangle(r,2.0f);

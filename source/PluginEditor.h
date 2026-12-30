@@ -80,8 +80,8 @@ private:
     {
     public:
         explicit Piano(juce::MidiKeyboardState& state) : MidiKeyboardComponent(state, horizontalKeyboard) {}
-        void drawWhiteNote(int, juce::Graphics&, juce::Rectangle<float>, bool, bool, const juce::Colour&, const juce::Colour&) override;
-        void drawBlackNote(int, juce::Graphics&, juce::Rectangle<float>, bool, bool, const juce::Colour&) override;
+        void drawWhiteNote(int, juce::Graphics&, juce::Rectangle<float>, bool, bool, juce::Colour, juce::Colour) override;
+        void drawBlackNote(int, juce::Graphics&, juce::Rectangle<float>, bool, bool, juce::Colour) override;
     };
     Piano keyboard;
     juce::ComboBox patchBox, categoryBox, waveBox;
