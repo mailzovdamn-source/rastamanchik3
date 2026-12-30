@@ -28,7 +28,8 @@ juce_add_plugin(Rastamanchik
   IS_MIDI_EFFECT FALSE
   COPY_PLUGIN_AFTER_BUILD FALSE)
 
-juce_add_binary_data(BinaryData SOURCES source/rastaman.svg)
+file(GLOB RASTA_ASSETS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/*")
+juce_add_binary_data(BinaryData SOURCES source/rastaman.svg ${RASTA_ASSETS})
 juce_generate_juce_header(Rastamanchik)
 target_sources(Rastamanchik PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp)
 target_compile_features(Rastamanchik PRIVATE cxx_std_17)

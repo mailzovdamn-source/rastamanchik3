@@ -40,7 +40,7 @@ public:
 private:
     static constexpr int totalPresets = 228;
     static constexpr int scopeBufferSize = 256;
-    static const std::array<const char*, 19>& parameterIds() noexcept;
+    static const std::array<const char*, 20>& parameterIds() noexcept;
     static float finiteOr(float value, float fallback) noexcept;
     float parameterValue(const char* id, float fallback) const noexcept;
     void setParameterValue(const char* id, float value) noexcept;
@@ -49,6 +49,10 @@ private:
     std::array<std::atomic<float>, scopeBufferSize> scopeBuffer{};
     std::atomic<uint32_t> scopeWritePosition{0};
     std::atomic<float> outputLevel{0.0f};
+    struct Voice { juce::ADSR envelope; float a = 0, b = 0, sub = 0; int note = -1; uint64_t age = 0; bool held = false; };
+    std::array<Voice, 8> voices{};
+    uint64_t voiceAge = 0;
+    bool wasPoly = false;
     float oscPhaseA = 0.0f;
     float oscPhaseB = 0.0f;
     float phase = 0.0f;

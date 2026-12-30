@@ -54,10 +54,12 @@ private:
     void loadPatch();
     void placeCard(int index, juce::Rectangle<int> area, const std::vector<int>& controls);
     RastamanchikAudioProcessor& processor;
+    std::array<juce::Image, 4> backgrounds;
     Theme theme;
     Hud hud;
     juce::MidiKeyboardComponent keyboard;
-    juce::ComboBox patchBox, categoryBox, waveBox;
+    juce::ComboBox patchBox, categoryBox, waveBox, voiceBox;
+    std::unique_ptr<APVTS::ComboBoxAttachment> voiceAttachment;
     juce::TextButton prev{"<"}, next{">"}, save{"SAVE"}, init{"INIT"}, trip{"TRIP / MUTATE"}, undoButton{"UNDO"}, load{"LOAD"};
     juce::ToggleButton chorusOn{"ON"}, delayOn{"ON"}, reverbOn{"ON"};
     std::vector<std::unique_ptr<Knob>> knobs;

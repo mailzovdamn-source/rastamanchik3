@@ -87,8 +87,12 @@ void RastamanchikAudioProcessorEditor::Knob::resized() {
     slider.setBounds((getWidth() - (size+8))/2,17,size+8,h);
 }
 RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : processor(p) {
-    mascot = keyWhite(asset("mascot.png")); joint = keyWhite(asset("joint.png"));
-    sun = asset("bg_sun.png"); badge = asset("badge_advisory.png");
+    if (auto svg = juce::Drawable::createFromImageData(BinaryData::mascot_svg, BinaryData::mascot_svgSize)) {
+        mascot = juce::Image(juce::Image::ARGB, 480, 360, true);
+        juce::Graphics g(mascot); svg->drawWithin(g, {0,0,480,360}, juce::RectanglePlacement::centred, 1.0f);
+    }
+    joint = keyWhite(asset("joint.png"));
+    sun = asset("bg_rasta2.jpg"); badge = asset("badge_advisory.jpg");
     startTimerHz(45);
 }
 void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
@@ -125,11 +129,11 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
         g.setColour(gold); g.setFont(juce::FontOptions(15.0f).withStyle("Bold"));
         g.drawText("RASTA / SIGNAL",r.toNearestInt(),juce::Justification::centred,false);
     }
-    imageIn(g,mascot,{r.getWidth()*0.12f,3.0f,r.getWidth()*0.46f,r.getHeight()-6.0f},1.0f);
+    imageIn(g,mascot,{r.getWidth()*0.12f,3.0f,r.getWidth()*0.66f,r.getHeight()-6.0f},1.0f);
     auto j = juce::Rectangle<float>(r.getWidth()*(0.48f+(1.0f-approach)*0.09f),r.getHeight()*0.52f,r.getWidth()*0.20f,r.getHeight()*0.24f);
     imageIn(g,joint,j,1.0f);
     const auto tip=juce::Point<float>(j.getRight()-4.0f,j.getCentreY());
-    g.setColour(red.withAlpha(0.12f+level*0.6f)); g.fillEllipse(tip.x-7,tip.y-7,14,14);
+    g.setColour(juce::Colour(0xffff6d00).withAlpha(0.18f+level*0.7f)); g.fillEllipse(tip.x-7,tip.y-7,14,14);
     g.setColour(gold.withAlpha(0.2f+level*0.7f)); g.fillEllipse(tip.x-3,tip.y-3,6,6);
     for (const auto& p : puffs) if (p.life>0) {
         g.setColour(ink.withAlpha(0.22f*p.life));
@@ -142,6 +146,7 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), hud(p),
       keyboard(p.keyboardState,juce::MidiKeyboardComponent::horizontalKeyboard) {
+    backgrounds = {asset("bg_clef.jpg"), asset("bg_rasta.jpg"), asset("bg_rasta2.jpg"), asset("bg_runner.jpg")};
     setLookAndFeel(&theme); setResizable(false,false);
     addAndMakeVisible(hud); addAndMakeVisible(keyboard);
     const char* ids[] = {"attack","decay","sustain","release","cutoff","resonance","drive","sub","width","chorus","delay","reverb","master","lfoRate","lfoDepth","cutoff","drive","reverb","width","delay","master"};
@@ -151,6 +156,9 @@ RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikA
             i>=15 ? gold : (i<4 ? green : (i==6 ? red : gold)),i>=15 ? 54 : 38));
         addAndMakeVisible(*knobs.back());
     }
+    voiceBox.addItemList({"MONO", "POLY"}, 1);
+    voiceAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.parameters,"voiceMode",voiceBox);
+    addAndMakeVisible(voiceBox);
     waveBox.addItemList({"SAW","PULSE","TRIANGLE","SINE"},1);
     waveAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.parameters,"wave",waveBox);
     addAndMakeVisible(waveBox);
@@ -236,8 +244,8 @@ void RastamanchikAudioProcessorEditor::timerCallback() {
 }
 void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
     g.fillAll(bg);
-    for (const auto* name : {"bg_clef.png","bg_rasta.png","bg_runner.png"}) {
-        auto im=asset(name); if (im.isValid()) { g.setOpacity(0.06f); g.drawImageWithin(im,0,44,1120,594,juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
+    for (size_t i=0; i<backgrounds.size(); ++i) {
+        const auto& im=backgrounds[i]; if (im.isValid()) { g.setOpacity(0.06f); g.drawImageWithin(im,static_cast<int>(i)*280,44,280,594,juce::RectanglePlacement::centred); g.setOpacity(1.0f); }
     }
     auto panel=[&g](juce::Rectangle<float> r,const juce::String& title,juce::Colour accent) {
         g.setColour(card); g.fillRoundedRectangle(r,5.0f); g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),5.0f,1.0f);
@@ -267,6 +275,7 @@ void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> 
     }
 }
 void RastamanchikAudioProcessorEditor::resized() {
+    voiceBox.setBounds(998,7,110,30);
     prev.setBounds(204,7,27,30); patchBox.setBounds(234,7,205,30); next.setBounds(442,7,27,30);
     categoryBox.setBounds(475,7,130,30); save.setBounds(610,7,54,30); init.setBounds(668,7,48,30);
     load.setBounds(720,7,50,30); trip.setBounds(778,7,145,30); undoButton.setBounds(929,7,64,30);

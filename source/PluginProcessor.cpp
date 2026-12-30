@@ -39,6 +39,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RastamanchikAudioProcessor::
     p.add(std::make_unique<P>("lfoRate", "LFO Rate", 0.05f, 12.0f, 0.8f));
     p.add(std::make_unique<P>("lfoDepth", "LFO Depth", 0.0f, 1.0f, 0.0f));
     p.add(std::make_unique<C>("wave", "Oscillator", juce::StringArray{"Saw", "Pulse", "Triangle", "Sine"}, 0));
+    p.add(std::make_unique<juce::AudioParameterChoice>("voiceMode", "Voice Mode", juce::StringArray{"Mono", "Poly"}, 0));
     return p;
 }
 
@@ -51,11 +52,11 @@ RastamanchikAudioProcessor::RastamanchikAudioProcessor()
     for (auto& sample : scopeBuffer) sample.store(0.0f, std::memory_order_relaxed);
 }
 
-const std::array<const char*, 19>& RastamanchikAudioProcessor::parameterIds() noexcept
+const std::array<const char*, 20>& RastamanchikAudioProcessor::parameterIds() noexcept
 {
-    static const std::array<const char*, 19> ids{{
+    static const std::array<const char*, 20> ids{{
         "attack", "decay", "sustain", "release", "cutoff", "resonance", "drive", "sub", "width",
-        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave"
+        "chorus", "delay", "reverb", "chorusOn", "delayOn", "reverbOn", "master", "lfoRate", "lfoDepth", "wave", "voiceMode"
     }};
     return ids;
 }
@@ -117,6 +118,8 @@ void RastamanchikAudioProcessor::prepareToPlay(double sr, int maximumBlockSize)
     delay.setDelay(static_cast<float>(sampleRate * 0.375));
     reverb.prepare(spec);
     adsr.setSampleRate(sampleRate); adsr.reset();
+    for (auto& voice : voices) { voice.envelope.setSampleRate(sampleRate); voice.envelope.reset(); voice.note = -1; voice.held = false; }
+    voiceAge = 0; wasPoly = false;
     oscPhaseA = oscPhaseB = phase = lfoPhase = 0.0f;
     activeNote = -1; gate = false;
     outputLevel.store(0.0f, std::memory_order_relaxed);
@@ -159,7 +162,7 @@ void RastamanchikAudioProcessor::applyStateSafely(const juce::ValueTree& state) 
     try {
         if (!state.isValid() || !state.hasType(parameters.state.getType())) return;
         // Read into a temporary array first. Missing or invalid entries use defaults.
-        std::array<float, 19> values{};
+        std::array<float, 20> values{};
         const auto& ids = parameterIds();
         for (size_t i = 0; i < ids.size(); ++i) {
             auto* p = parameters.getParameter(ids[i]);
@@ -225,29 +228,47 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
         buffer.clear(); return;
     }
     keyboardState.processNextMidiBuffer(midi, 0, samples, true);
-    for (const auto meta : midi) {
-        const auto m = meta.getMessage();
-        if (m.isNoteOn()) { activeNote = juce::jlimit(0, 127, m.getNoteNumber()); gate = true; adsr.noteOn(); }
-        else if (m.isNoteOff() && m.getNoteNumber() == activeNote) { gate = false; adsr.noteOff(); }
-        else if (m.isAllNotesOff() || m.isAllSoundOff()) { gate = false; adsr.reset(); }
-    }
     auto val = [this](const char* id, float lo, float hi, float fallback) {
         return juce::jlimit(lo, hi, parameterValue(id, fallback));
     };
+    const bool poly = val("voiceMode", 0, 1, 0) > 0.5f;
+    if (poly != wasPoly) {
+        adsr.reset(); activeNote = -1; gate = false;
+        for (auto& v : voices) { v.envelope.reset(); v.note = -1; v.held = false; }
+        wasPoly = poly;
+    }
+    const juce::ADSR::Parameters env{val("attack", 0.005f, 2, 0.025f), val("decay", 0.01f, 3, 0.32f),
+                                     val("sustain", 0, 1, 0.72f), val("release", 0.01f, 4, 0.28f)};
+    adsr.setParameters(env);
+    for (auto& v : voices) v.envelope.setParameters(env);
+    for (const auto meta : midi) {
+        const auto m = meta.getMessage();
+        const int note = juce::jlimit(0, 127, m.getNoteNumber());
+        if (m.isAllNotesOff() || m.isAllSoundOff()) {
+            gate = false; adsr.reset();
+            for (auto& v : voices) { v.envelope.reset(); v.held = false; v.note = -1; }
+        } else if (poly) {
+            if (m.isNoteOn()) {
+                auto it = std::find_if(voices.begin(), voices.end(), [](const Voice& v) { return !v.envelope.isActive(); });
+                if (it == voices.end()) it = std::min_element(voices.begin(), voices.end(), [](const Voice& a, const Voice& b) { return a.age < b.age; });
+                it->envelope.reset(); it->note = note; it->held = true; it->age = ++voiceAge;
+                it->a = it->b = it->sub = 0; it->envelope.noteOn();
+            } else if (m.isNoteOff()) {
+                for (auto& v : voices) if (v.note == note && v.held) { v.held = false; v.envelope.noteOff(); }
+            }
+        } else if (m.isNoteOn()) { activeNote = note; gate = true; adsr.noteOn(); }
+        else if (m.isNoteOff() && note == activeNote) { gate = false; adsr.noteOff(); }
+    }
     const int wave = juce::jlimit(0, 3, static_cast<int>(val("wave", 0, 3, 0)));
-    const float noteHz = static_cast<float>(juce::MidiMessage::getMidiNoteInHertz(activeNote < 0 ? 33 : activeNote));
-    const float inc = juce::MathConstants<float>::twoPi * noteHz / static_cast<float>(sampleRate);
-    const float rate = val("lfoRate", 0.05f, 12.0f, 0.8f), depth = val("lfoDepth", 0, 1, 0);
+    const float rate = val("lfoRate", 0.05f, 12, 0.8f), depth = val("lfoDepth", 0, 1, 0);
     const float cutoff = val("cutoff", 80, 16000, 4800), q = val("resonance", 0.1f, 1.2f, 0.28f);
     const float drive = 1 + val("drive", 0, 1, 0.25f) * 8, subLevel = val("sub", 0, 1, 0.48f);
     const float width = val("width", 0, 1, 0.45f);
-    adsr.setParameters({val("attack", 0.005f, 2, 0.025f), val("decay", 0.01f, 3, 0.32f),
-                        val("sustain", 0, 1, 0.72f), val("release", 0.01f, 4, 0.28f)});
     filterL.setResonance(q); filterR.setResonance(q);
     auto osc = [wave](float ph) {
         const float s = std::sin(ph);
         switch (wave) {
-            case 0: return ph / juce::MathConstants<float>::pi - 1.0f;
+            case 0: return ph / juce::MathConstants<float>::pi - 1;
             case 1: return s >= 0 ? 1.0f : -1.0f;
             case 2: return (2.0f / juce::MathConstants<float>::pi) * std::asin(juce::jlimit(-1.0f, 1.0f, s));
             default: return s;
@@ -256,21 +277,33 @@ void RastamanchikAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, 
     buffer.clear();
     const float nyquistLimit = static_cast<float>(sampleRate * 0.45);
     const float norm = 1.0f / juce::jmax(0.001f, std::tanh(drive));
+    const float twoPi = juce::MathConstants<float>::twoPi;
+    auto increment = [this](int note) { return juce::MathConstants<float>::twoPi * static_cast<float>(juce::MidiMessage::getMidiNoteInHertz(juce::jlimit(0,127,note))) / static_cast<float>(sampleRate); };
+    const float monoInc = increment(activeNote < 0 ? 33 : activeNote);
+    std::array<float, 8> increments{};
+    if (poly) for (size_t v = 0; v < voices.size(); ++v) increments[v] = increment(juce::jmax(0,voices[v].note));
     for (int i = 0; i < samples; ++i) {
         const float mod = std::sin(lfoPhase);
-        lfoPhase = std::fmod(lfoPhase + juce::MathConstants<float>::twoPi * rate / static_cast<float>(sampleRate), juce::MathConstants<float>::twoPi);
+        lfoPhase = std::fmod(lfoPhase + twoPi * rate / static_cast<float>(sampleRate), twoPi);
         const float fc = juce::jlimit(20.0f, nyquistLimit, cutoff * (1 + mod * depth * 0.8f));
         filterL.setCutoffFrequency(fc); filterR.setCutoffFrequency(fc);
-        const float a = osc(oscPhaseA), b = osc(oscPhaseB), sub = std::sin(phase) * subLevel * 0.52f;
-        oscPhaseA = std::fmod(oscPhaseA + inc, juce::MathConstants<float>::twoPi);
-        oscPhaseB = std::fmod(oscPhaseB + inc * 1.003f, juce::MathConstants<float>::twoPi);
-        phase = std::fmod(phase + inc * 0.5f, juce::MathConstants<float>::twoPi);
-        const float e = adsr.getNextSample();
-        const float l = filterL.processSample(0, std::tanh((a * 0.54f + b * 0.23f + sub) * e * drive) * norm);
-        const float r = filterR.processSample(0, std::tanh((a * 0.23f + b * 0.54f + sub) * e * drive) * norm);
-        const float mid = (l + r) * 0.5f, side = (l - r) * 0.5f * width;
-        buffer.setSample(0, i, mid + side);
-        if (channels > 1) buffer.setSample(1, i, mid - side);
+        float left = 0, right = 0;
+        auto render = [&](float& a, float& b, float& sub, float inc, float e) {
+            const float x = osc(a), y = osc(b), z = std::sin(sub) * subLevel * 0.52f;
+            a = std::fmod(a + inc, twoPi); b = std::fmod(b + inc * 1.003f, twoPi); sub = std::fmod(sub + inc * 0.5f, twoPi);
+            left += (x * 0.54f + y * 0.23f + z) * e;
+            right += (x * 0.23f + y * 0.54f + z) * e;
+        };
+        if (poly) {
+            for (size_t v = 0; v < voices.size(); ++v) if (voices[v].envelope.isActive()) {
+                auto& voice = voices[v]; render(voice.a,voice.b,voice.sub,increments[v],voice.envelope.getNextSample());
+            }
+        } else render(oscPhaseA,oscPhaseB,phase,monoInc,adsr.getNextSample());
+        const float l = filterL.processSample(0,std::tanh(left * drive) * norm);
+        const float r = filterR.processSample(0,std::tanh(right * drive) * norm);
+        const float mid = (l+r)*0.5f, side = (l-r)*0.5f*width;
+        buffer.setSample(0,i,mid+side);
+        if (channels > 1) buffer.setSample(1,i,mid-side);
     }
     juce::dsp::AudioBlock<float> block(buffer);
     juce::dsp::ProcessContextReplacing<float> ctx(block);
