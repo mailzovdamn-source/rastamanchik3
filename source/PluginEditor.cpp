@@ -4,8 +4,8 @@
 #include <algorithm>
 
 namespace {
-const juce::Colour bg{0xff121417}, card{0xff171a1f}, edge{0xff2a2f38}, ink{0xfff1f3f5}, muted{0xff939da9};
-const juce::Colour red{0xffe53935}, gold{0xffffb300}, green{0xff00c853};
+const juce::Colour bg{0xff111316}, card{0xff1b2023}, edge{0xff343a3e}, ink{0xffede6d6}, muted{0xffa59d8a};
+const juce::Colour red{0xffc83e31}, gold{0xffdca028}, green{0xff1f935c};
 juce::Image asset(const char* name) {
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i) {
         const auto original = juce::String(BinaryData::originalFilenames[i]);
@@ -99,23 +99,55 @@ void RastamanchikAudioProcessorEditor::Theme::drawButtonText(juce::Graphics& g,j
         g.drawEllipse(r.reduced(3.0f),1.8f); g.drawEllipse(r.reduced(6.0f),1.4f);
     }
 }
-void RastamanchikAudioProcessorEditor::Theme::drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h,
-    float pos, float start, float end, juce::Slider& s) {
-    auto r = juce::Rectangle<float>((float)x,(float)y,(float)w,(float)h).reduced(3.0f);
-    const float radius = juce::jmin(r.getWidth(),r.getHeight()) * 0.5f;
-    if (radius < 3.0f) return;
-    const auto c = r.getCentre();
-    const float angle = start + pos * (end-start);
-    auto arc = [&](float to, juce::Colour col) {
-        juce::Path p;
-        p.addCentredArc(c.x,c.y,radius-1.5f,radius-1.5f,0.0f,start,to,true);
-        g.setColour(col); g.strokePath(p,juce::PathStrokeType(3.0f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-    };
-    arc(end,edge);
-    if (pos > 0.001f) arc(angle,s.findColour(juce::Slider::rotarySliderFillColourId));
-    g.setColour(bg); g.fillEllipse(r.reduced(5.0f));
-    juce::Path pointer; pointer.addRoundedRectangle(-1.25f,-radius+7.0f,2.5f,radius*0.42f,1.0f);
-    g.setColour(ink); g.fillPath(pointer,juce::AffineTransform::rotation(angle).translated(c.x,c.y));
+void RastamanchikAudioProcessorEditor::Theme::drawRotarySlider(juce::Graphics& g,int x,int y,int w,int h,
+    float pos,float start,float end,juce::Slider& slider)
+{
+    auto r=juce::Rectangle<float>((float)x,(float)y,(float)w,(float)h);
+    const auto c=r.getCentre(); const float radius=juce::jmin(r.getWidth(),r.getHeight())*0.5f;
+    if (radius<5.0f) return;
+    const auto accent=slider.findColour(juce::Slider::rotarySliderFillColourId);
+    const float a=start+pos*(end-start), ring=radius-2.0f;
+    // Engraved scale and inset bearing.
+    for (int i=0;i<=12;++i) {
+        const float t=start+(end-start)*static_cast<float>(i)/12.0f;
+        const float in=ring-(i%3==0 ? 3.0f : 1.5f);
+        g.setColour(i<=pos*12.0f ? accent : muted.withAlpha(0.48f));
+        g.drawLine(c.x+std::sin(t)*in,c.y-std::cos(t)*in,
+                   c.x+std::sin(t)*ring,c.y-std::cos(t)*ring,1.0f);
+    }
+    const float body=radius*0.72f;
+    auto face=juce::Rectangle<float>(c.x-body,c.y-body,body*2,body*2);
+    g.setColour(juce::Colours::black.withAlpha(0.65f)); g.fillEllipse(face.translated(0,2.5f).expanded(2));
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff555952),c.x,c.y-body,
+                                          juce::Colour(0xff171a1b),c.x,c.y+body,false));
+    g.fillEllipse(face.expanded(1.0f));
+    for (int i=0;i<48;++i) {
+        const float t=juce::MathConstants<float>::twoPi*static_cast<float>(i)/48.0f;
+        g.setColour(i%2==0 ? juce::Colour(0xff626258).withAlpha(0.7f) : juce::Colour(0xff101315));
+        g.drawLine(c.x+std::sin(t)*(body-1.5f),c.y+std::cos(t)*(body-1.5f),
+                   c.x+std::sin(t)*(body+0.5f),c.y+std::cos(t)*(body+0.5f),0.8f);
+    }
+    auto cap=face.reduced(2.3f);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff414441),c.x-body,c.y-body,
+                                          juce::Colour(0xff181c1d),c.x+body,c.y+body,false)); g.fillEllipse(cap);
+    juce::Path arc; arc.addCentredArc(c.x,c.y,ring-4.0f,ring-4.0f,0,start,a,true);
+    if (pos>0.001f) {
+        g.setColour(accent.withAlpha(0.24f)); g.strokePath(arc,juce::PathStrokeType(4.0f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        g.setColour(accent); g.strokePath(arc,juce::PathStrokeType(1.8f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    }
+    juce::Path pointer; pointer.addRoundedRectangle(-1.1f,-body+4.0f,2.2f,body*0.52f,1.0f);
+    g.setColour(ink); g.fillPath(pointer,juce::AffineTransform::rotation(a).translated(c.x,c.y));
+}
+void RastamanchikAudioProcessorEditor::Theme::drawToggleButton(juce::Graphics& g,juce::ToggleButton& b,bool over,bool down)
+{
+    auto r=b.getLocalBounds().toFloat().reduced(1.5f); const bool on=b.getToggleState();
+    g.setColour(juce::Colours::black.withAlpha(0.6f)); g.fillRoundedRectangle(r.translated(0,1.5f),5.0f);
+    g.setGradientFill(juce::ColourGradient(on ? green.brighter(0.22f) : juce::Colour(0xff393d3b),r.getX(),r.getY(),
+                                          on ? green.darker(0.65f) : bg,r.getX(),r.getBottom(),false));
+    g.fillRoundedRectangle(r,5.0f); g.setColour(on ? green : over || down ? gold : edge); g.drawRoundedRectangle(r,5.0f,1.0f);
+    g.setColour(on ? gold : muted); g.fillEllipse(r.getX()+7,r.getCentreY()-2.5f,5,5);
+    g.setColour(ink); g.setFont(juce::FontOptions(10.0f).withStyle("Bold"));
+    g.drawText(b.getButtonText(),r.toNearestInt().withTrimmedLeft(16),juce::Justification::centred);
 }
 RastamanchikAudioProcessorEditor::Knob::Knob(APVTS& state, const char* id, const juce::String& caption,
     juce::Colour accent, int diameter) : size(diameter) {
@@ -144,30 +176,7 @@ void RastamanchikAudioProcessorEditor::Knob::resized() {
     slider.setBounds((getWidth() - (size+8))/2,17,size+8,h);
 }
 RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : processor(p) {
-    auto render=[](const void* data, size_t bytes) {
-        juce::Image image;
-        if (auto svg=juce::Drawable::createFromImageData(data,bytes)) {
-            image=juce::Image(juce::Image::ARGB,480,360,true);
-            juce::Graphics g(image);
-            svg->drawWithin(g,{0,0,480,360},juce::RectanglePlacement::centred,1.0f);
-        }
-        return image;
-    };
-    mascot=render(BinaryData::mascot_svg,BinaryData::mascot_svgSize);
-    // Recolour only exposed skin. The hat, glasses, hair and clothing stay unchanged.
-    auto sickSvg=juce::String::createStringFromData(BinaryData::mascot_svg,BinaryData::mascot_svgSize)
-        .replace("#ad6945","#827968").replace("#c58254","#938874");
-    // Replace the smile with a strained, downturned mouth in the sick pose.
-    sickSvg=sickSvg.replace("M100 81L95 98 106 99M91 112Q106 120 119 108",
-                           "M100 81L95 98 106 99M94 118Q104 106 118 116");
-    // Add muted under-eye shadows and a crease around the mouth only in the sick pose.
-    sickSvg=sickSvg.replace("</svg>",
-        "<g fill=\"#625d56\" opacity=\"0.55\"><path d=\"M72 91 Q83 98 94 91 Q83 103 73 95Z\"/>"
-        "<path d=\"M110 91 Q122 96 133 89 Q126 100 112 95Z\"/></g>"
-        "<path d=\"M91 121 Q104 126 119 120\" fill=\"none\" stroke=\"#66554e\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>");
-    const auto sickBytes=sickSvg.toRawUTF8();
-    unwellMascot=render(sickBytes,static_cast<size_t>(sickSvg.getNumBytesAsUTF8()));
-    sun=asset("bg_rasta2.jpg"); badge=asset("badge_advisory.jpg");
+    badge=asset("badge_advisory.jpg");
     lastRelease=processor.getReleaseSerial();
     startTimerHz(45);
 }
@@ -199,46 +208,79 @@ void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
     }
     repaint();
 }
-void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
-    const auto r=getLocalBounds().toFloat();
-
+void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g)
+{
+    const auto bounds=getLocalBounds().toFloat();
+    if (bounds.isEmpty()) return;
     g.saveState();
-    juce::Path clip; clip.addRoundedRectangle(r.reduced(1.0f),7.0f); g.reduceClipRegion(clip);
-    if (sun.isValid()) {
-        g.setOpacity(0.14f); g.drawImageWithin(sun,0,0,getWidth(),getHeight(),juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
-        g.setOpacity(1.0f);
-    }
-    // No overlay or stage: the original Rasta image remains visible behind the figure.
-    const float floorY=r.getBottom()-2.0f;
-
-    const float artH=juce::jmax(1.0f,r.getHeight()-4.0f), scale=artH/180.0f;
-    const float artW=240.0f*scale, artX=std::round((r.getWidth()-artW)*0.5f), artY=std::round(floorY-artH);
+    juce::Path clip; clip.addRoundedRectangle(bounds.reduced(1),8); g.reduceClipRegion(clip);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff27312c),0,0,juce::Colour(0xff101719),0,bounds.getBottom(),false));
+    g.fillRect(bounds);
+    // Fine etched display grid.
+    g.setColour(juce::Colour(0xffb5a575).withAlpha(0.07f));
+    for (int x=8;x<getWidth();x+=10) g.drawVerticalLine(x,0,bounds.getBottom());
+    for (int y=8;y<getHeight();y+=10) g.drawHorizontalLine(y,0,bounds.getRight());
+    const float scale=juce::jmin(bounds.getWidth()/240.0f,bounds.getHeight()/180.0f);
+    g.addTransform(juce::AffineTransform::scale(scale).translated((bounds.getWidth()-240*scale)*0.5f,(bounds.getHeight()-180*scale)*0.5f));
+    // Warm studio lamp behind the portrait, not a solid backdrop.
+    g.setGradientFill(juce::ColourGradient(gold.withAlpha(0.17f),105,82,juce::Colours::transparentBlack,208,82,true));
+    g.fillEllipse(0,0,210,170);
     g.saveState();
-    g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
-    // Crossfade between two skin/expression poses; no white wash over the artwork.
-    if (mascot.isValid()) {
-        g.setOpacity(1.0f); g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
-        if (unwellMascot.isValid() && pallor>0.0f) {
-            g.setOpacity(pallor); g.drawImage(unwellMascot,{0.0f,0.0f,240.0f,180.0f}); g.setOpacity(1.0f);
-        }
+    g.addTransform(juce::AffineTransform::rotation(std::sin(phase*0.7f)*0.022f*approach,105,147));
+    auto shape=[&](juce::Path& p,juce::Colour top,juce::Colour bottom,float y1,float y2) {
+        g.setGradientFill(juce::ColourGradient(top,85,y1,bottom,115,y2,false)); g.fillPath(p);
+        g.setColour(juce::Colour(0xff161817)); g.strokePath(p,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    };
+    juce::Path body; body.startNewSubPath(16,180); body.quadraticTo(21,145,65,134); body.lineTo(134,132); body.quadraticTo(176,143,190,180); body.closeSubPath();
+    shape(body,juce::Colour(0xff39835a),juce::Colour(0xff123e31),132,180);
+    g.setColour(gold); g.drawLine(48,157,82,174,2); g.drawLine(82,174,149,153,2);
+    // Dreadlocks: layered tapered strands with directional highlights.
+    for (int i=0;i<13;++i) {
+        const float x=43.0f+static_cast<float>(i)*9.0f;
+        const float end=124.0f+static_cast<float>((i*17)%25);
+        juce::Path lock; lock.startNewSubPath(x,48); lock.cubicTo(x-14,75,x+9,105,x-3,end);
+        g.setColour(juce::Colour(0xff201a17)); g.strokePath(lock,juce::PathStrokeType(10,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        g.setColour(juce::Colour(i%3==0 ? 0xff67503b : 0xff49392e)); g.strokePath(lock,juce::PathStrokeType(6,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
     }
-    // Mouth endpoint (108,113), below the glasses. No hand layer.
-    g.saveState();
-    g.addTransform(juce::AffineTransform::translation(0.0f,(1.0f-approach)*3.0f));
-    juce::Path paper; paper.startNewSubPath(107,112); paper.lineTo(138,116); paper.lineTo(138,121); paper.lineTo(107,115); paper.closeSubPath();
-    g.setColour(juce::Colour(0xffd9be87)); g.fillPath(paper); g.setColour(juce::Colour(0xff171820)); g.strokePath(paper,juce::PathStrokeType(1.4f));
-    g.setColour(juce::Colour(0xff927445)); g.drawLine(118,114,120,117,0.8f); g.drawLine(128,116,130,119,0.8f);
-    g.setColour(juce::Colour(0xff697344)); g.fillEllipse(135,116,4,5); g.restoreState();
-    // Exhale particles originate at the lips; no separate glow overlay.
-    for (const auto& p:puffs) if (p.life>0.0f) {
-        const float radius=p.radius*2.2f;
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0xffe0e4e6).withAlpha(0.34f*p.life),p.x,p.y,
-            juce::Colour(0xffc4cbd0).withAlpha(0.0f),p.x+radius,p.y,true));
-        g.fillEllipse(p.x-radius,p.y-radius,radius*2,radius*2);
+    juce::Path face; face.startNewSubPath(63,53); face.cubicTo(78,38,126,40,143,57); face.cubicTo(144,89,137,123,105,137); face.cubicTo(76,132,66,109,63,53); face.closeSubPath();
+    shape(face,juce::Colour(0xffc28b60).interpolatedWith(juce::Colour(0xff948977),pallor),juce::Colour(0xff80553c).interpolatedWith(juce::Colour(0xff746b60),pallor),48,139);
+    juce::Path nose; nose.startNewSubPath(103,79); nose.quadraticTo(98,93,94,100); nose.quadraticTo(102,105,110,100);
+    g.setColour(juce::Colour(0xff533c30)); g.strokePath(nose,juce::PathStrokeType(2,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    juce::Path mouth; mouth.startNewSubPath(92,115); mouth.quadraticTo(105,120-pallor*11,119,111+pallor*5);
+    g.strokePath(mouth,juce::PathStrokeType(2.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    // Knitted cap with a rolled brim and ribbing.
+    juce::Path cap; cap.startNewSubPath(40,50); cap.cubicTo(37,17,61,5,94,4); cap.cubicTo(128,2,150,20,154,47); cap.closeSubPath();
+    shape(cap,red.brighter(0.15f),red.darker(0.5f),5,53);
+    g.setColour(green); juce::Path band; band.startNewSubPath(41,35); band.quadraticTo(93,13,151,33); band.lineTo(154,43); band.quadraticTo(96,26,40,47); band.closeSubPath(); g.fillPath(band);
+    g.setColour(gold); juce::Path brim; brim.startNewSubPath(40,46); brim.quadraticTo(95,26,155,43); brim.lineTo(157,55); brim.quadraticTo(100,39,42,60); brim.closeSubPath(); g.fillPath(brim);
+    g.setColour(juce::Colour(0xff654b29).withAlpha(0.5f));
+    for (int i=0;i<25;++i) { float x=45+static_cast<float>(i)*4.2f; float y=45.0f-6.0f*std::sin((x-40)*0.026f); g.drawLine(x,y,x+1,y+7,0.7f); }
+    // Dark lenses with live reflections.
+    for (int i=0;i<2;++i) {
+        const float x=65.0f+static_cast<float>(i)*45.0f;
+        auto lens=juce::Rectangle<float>(x,68,36,20);
+        g.setColour(juce::Colour(0xff161a1a)); g.fillRoundedRectangle(lens.expanded(2),5);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff40504a),x,68,juce::Colour(0xff14191a),x,88,false)); g.fillRoundedRectangle(lens,4);
+        g.saveState(); g.reduceClipRegion(lens.toNearestInt());
+        juce::Path wave; for (int j=0;j<36;++j) { float xx=x+static_cast<float>(j); float yy=79+approach*4*std::sin(j*0.35f+phase); if(j==0) wave.startNewSubPath(xx,yy); else wave.lineTo(xx,yy); }
+        g.setColour(gold.withAlpha(0.25f+approach*0.55f)); g.strokePath(wave,juce::PathStrokeType(1)); g.restoreState();
     }
-    g.restoreState();
-    imageIn(g,badge,{r.getRight()-66.0f,5.0f,60.0f,27.0f},0.9f);
-    g.restoreState(); g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),7.0f,1.0f);
+    // Mouthpiece is fixed to the lip; the ember sits at the outer end.
+    juce::Path roll; roll.startNewSubPath(111,114); roll.lineTo(138,109); roll.lineTo(140,114); roll.lineTo(112,117); roll.closeSubPath();
+    shape(roll,juce::Colour(0xffe4cd99),juce::Colour(0xff9e8053),109,118);
+    g.setColour(juce::Colour(0xff94754c)); g.drawLine(123,112,125,115,0.8f); g.drawLine(131,110,133,114,0.8f);
+    const float glow=4+approach*6;
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xffff8b32).withAlpha(0.28f+approach*0.65f),139,111,juce::Colours::transparentBlack,139+glow,111,true));
+    g.fillEllipse(139-glow,111-glow,glow*2,glow*2);
+    // Layered translucent smoke ribbons from the ember.
+    for (int i=0;i<4;++i) {
+        juce::Path smoke; smoke.startNewSubPath(140,110);
+        for (int j=1;j<=36;++j) { float t=static_cast<float>(j)/36; float xx=140+t*18*std::sin(t*5+phase*0.6f+i*0.7f); smoke.lineTo(xx,110-t*76); }
+        g.setColour(juce::Colour(0xffd9d9c9).withAlpha(0.035f+approach*0.025f));
+        g.strokePath(smoke,juce::PathStrokeType(1.5f+static_cast<float>(i)*1.4f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    }
+    g.restoreState(); g.restoreState();
+    g.setColour(gold.withAlpha(0.5f)); g.drawRoundedRectangle(bounds.reduced(1),8,1);
 }
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), hud(p),
@@ -582,36 +624,69 @@ void RastamanchikAudioProcessorEditor::timerCallback() {
         patchBox.setSelectedId(current+1,juce::dontSendNotification);
     if (auto* p=processor.parameters.getRawParameterValue("voiceMode")) voiceButton.setButtonText(p->load()>0.5f ? "POLY" : "MONO");
 }
-void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g) {
-    g.fillAll(bg);
-    for (size_t i=0;i<backgrounds.size();++i) {
-        if (!backgrounds[i].isValid()) continue;
-        g.setOpacity(0.22f);
-        g.drawImageWithin(backgrounds[i],static_cast<int>(i)*280,0,280,720,
-                          juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
-        g.setOpacity(1.0f);
+void RastamanchikAudioProcessorEditor::paint(juce::Graphics& g)
+{
+    const auto full=getLocalBounds().toFloat();
+    if (!chassisCache.isValid() || chassisCache.getWidth()!=getWidth() || chassisCache.getHeight()!=getHeight()) {
+        chassisCache=juce::Image(juce::Image::RGB,juce::jmax(1,getWidth()),juce::jmax(1,getHeight()),true);
+        juce::Graphics texture(chassisCache);
+        texture.setGradientFill(juce::ColourGradient(juce::Colour(0xff303432),0,0,bg,0,full.getBottom(),false)); texture.fillRect(full);
+        juce::Random grain(1873);
+        for (int i=0;i<22000;++i) {
+            const float x=grain.nextFloat()*full.getWidth(), y=grain.nextFloat()*full.getHeight();
+            texture.setColour((i%2 ? juce::Colours::white : juce::Colours::black).withAlpha(0.045f)); texture.fillRect(x,y,1.0f,1.0f);
+        }
+        texture.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack,full.getCentreX(),full.getCentreY(),
+                               juce::Colours::black.withAlpha(0.42f),0,0,true)); texture.fillRect(full);
     }
-    auto panel=[&](juce::Rectangle<float> r,const juce::String& title,juce::Colour accent) {
-        g.setColour(card.withAlpha(0.68f)); g.fillRoundedRectangle(r,5.0f);
-        g.setColour(edge); g.drawRoundedRectangle(r.reduced(0.5f),5.0f,1.0f);
-        g.setColour(accent);
-        g.setFont(bodyFace!=nullptr ? juce::Font(juce::FontOptions(bodyFace).withHeight(11.0f)) : juce::Font(juce::FontOptions(11.0f).withStyle("Bold")));
-        g.drawText(title,(int)r.getX()+10,(int)r.getY()+4,(int)r.getWidth()-20,18,juce::Justification::centredLeft);
+    g.drawImageAt(chassisCache,0,0);
+    auto screw=[&g](float x,float y) {
+        g.setColour(juce::Colour(0xff0d1010)); g.fillEllipse(x-4,y-4,8,8);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff77766a),x,y-4,juce::Colour(0xff292d2b),x,y+4,false)); g.fillEllipse(x-3,y-3,6,6);
+        g.setColour(bg); g.drawLine(x-1.8f,y+1.8f,x+1.8f,y-1.8f,1.1f);
     };
-    panel({0,0,1120,44},"",gold);
-    g.setColour(gold);
-    g.setFont(titleFace!=nullptr ? juce::Font(juce::FontOptions(titleFace).withHeight(23.0f)) : juce::Font(juce::FontOptions(20.0f).withStyle("Bold")));
+    auto panel=[&](juce::Rectangle<float> r,const juce::String& title,juce::Colour accent) {
+        g.setColour(juce::Colours::black.withAlpha(0.65f)); g.fillRoundedRectangle(r.translated(0,2),7);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff252a28),r.getX(),r.getY(),juce::Colour(0xff15191a),r.getX(),r.getBottom(),false));
+        g.fillRoundedRectangle(r,7);
+        g.setColour(juce::Colour(0xff42453d)); g.drawRoundedRectangle(r.reduced(0.5f),7,1);
+        g.setColour(juce::Colours::black.withAlpha(0.65f)); g.drawRoundedRectangle(r.reduced(2),5,1);
+        if (title.isNotEmpty()) {
+            const float labelW=juce::jmin(r.getWidth()-20.0f,static_cast<float>(title.length())*7.0f+20.0f);
+            auto tag=juce::Rectangle<float>(r.getX()+9,r.getY()+5,labelW,19);
+            g.setColour(accent.darker(0.55f)); g.fillRoundedRectangle(tag,3);
+            g.setColour(accent); g.fillRect(tag.getX(),tag.getY()+3,2,tag.getHeight()-6);
+            g.setColour(ink); g.setFont(juce::FontOptions(11).withStyle("Bold"));
+            g.drawText(title,tag.toNearestInt().reduced(5,0),juce::Justification::centredLeft,true);
+        }
+        screw(r.getRight()-8,r.getY()+8); screw(r.getRight()-8,r.getBottom()-8);
+    };
+    panel({4,3,1112,40},"",gold);
+    g.setColour(gold); g.setFont(titleFace!=nullptr ? juce::Font(juce::FontOptions(titleFace).withHeight(23)) : juce::Font(juce::FontOptions(20).withStyle("Bold")));
     g.drawText("RASTAMANCHIK",12,0,190,44,juce::Justification::centredLeft,true);
     panel({12,52,535,167},"MACROS / A",gold); panel({559,52,549,167},"MACROS / B",green);
-    panel({12,229,1096,194},"01 / SYNTHESIS",gold);
+    panel({12,229,1096,194},"01 / SYNTHESIS",red);
+    panel({20,253,230,162},"AMP ENV",green); panel({258,253,142,162},"FILTER",gold);
+    panel({408,253,142,162},"TONE SHAPER",red); panel({846,253,258,162},"OSCILLATOR",gold);
     panel({12,433,1096,194},"02 / MODULATION & FX",green);
+    const char* names[]={"REVERB / MASTER","LFO","CHORUS","DUB DELAY"};
+    for (int i=0;i<4;++i) panel({static_cast<float>(20+i*272),457,264,162},names[i],i%2 ? gold : green);
     panel({12,635,1096,81},"",gold);
-    panel({20,253,230,162},"AMP ENV",gold);
-    panel({258,253,142,162},"FILTER",gold);
-    panel({408,253,142,162},"TONE SHAPER",gold);
-    panel({846,253,258,162},"OSCILLATOR",gold);
-    const char* titles[]={"REVERB / MASTER","LFO","CHORUS","DUB DELAY"};
-    for (int i=0;i<4;++i) panel({(float)(20+i*272),457,264,162},titles[i],green);
+    // Meter follows the audio peak; vents are engraved below the macro controls.
+    const float level=juce::jlimit(0.0f,1.0f,processor.getOutputLevel());
+    for (int bank=0;bank<2;++bank) {
+        const float x=bank==0 ? 38.0f : 587.0f;
+        g.setColour(juce::Colours::black.withAlpha(0.65f)); g.fillRoundedRectangle(x,186,188,20,3);
+        for (int j=0;j<24;++j) {
+            const auto col=j<14 ? green : j<20 ? gold : red;
+            g.setColour(col.withAlpha(level*24.0f>static_cast<float>(j) ? 0.95f : 0.14f));
+            g.fillRoundedRectangle(x+4+static_cast<float>(j)*7.5f,190,5.0f,12,1);
+        }
+        for (int j=0;j<8;++j) {
+            const float vx=x+211+static_cast<float>(j)*7.0f;
+            g.setColour(juce::Colours::black.withAlpha(0.7f)); g.fillRoundedRectangle(vx,189,3,13,1.5f);
+        }
+    }
 }
 void RastamanchikAudioProcessorEditor::placeCard(int index,juce::Rectangle<int> area,const std::vector<int>& controls) {
     juce::ignoreUnused(index);

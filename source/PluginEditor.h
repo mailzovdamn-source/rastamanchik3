@@ -36,6 +36,7 @@ private:
         juce::Font getTextButtonFont(juce::TextButton&, int) override;
         juce::Font getPopupMenuFont() override;
         void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
+        void drawToggleButton(juce::Graphics&, juce::ToggleButton&, bool, bool) override;
         void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     };
     class Hud final : public juce::Component, private juce::Timer
@@ -49,7 +50,7 @@ private:
     private:
         void timerCallback() override;
         RastamanchikAudioProcessor& processor;
-        juce::Image mascot, unwellMascot, sun, badge;
+        juce::Image badge;
         struct Puff { float x = 0, y = 0, life = 0, drift = 0, radius = 0; };
         std::array<Puff, 64> puffs{};
         juce::Random random;
@@ -74,6 +75,7 @@ private:
     RastamanchikAudioProcessor& processor;
     std::array<juce::Image, 4> backgrounds;
     juce::Typeface::Ptr titleFace, bodyFace;
+    juce::Image chassisCache;
     Theme theme;
     Hud hud;
     class Piano final : public juce::MidiKeyboardComponent
