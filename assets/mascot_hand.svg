@@ -1,11 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
-<g stroke="#171820" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-<!-- Forearm stays outside the face and enters from the lower right. -->
-<path fill="#ad6945" d="M181 180L173 153Q169 143 161 136L156 130Q153 126 157 123Q161 121 165 125L171 129 168 122Q167 118 171 117Q175 116 178 121L184 133Q188 143 192 153L205 180Z"/>
-<path fill="none" stroke="#00c853" stroke-width="5" d="M179 163L197 168"/>
-<!-- Only the narrow mouth end touches the lips. -->
-<path fill="#e6d0a2" d="M116 109L165 120 163 125 115 113Z"/>
-<path fill="#a95736" d="M165 120L170 121 169 126 163 125Z"/>
-<path fill="#ad6945" d="M158 134Q153 132 154 128L159 122Q161 120 163 122Q165 124 162 128L166 126Q169 123 172 124Q175 126 171 130L165 136Z"/>
-<path fill="none" stroke="#75452e" stroke-width="1.5" d="M159 130L163 126M165 131L170 127"/>
+<!-- Grip only: original palette, transparent canvas. Wrist exits down-right. -->
+<g stroke="#171820" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#ad6945" d="M172 153Q165 148 160 143L154 136Q151 131 155 128L164 126 175 131Q181 137 184 146L181 155Z"/>
+<!-- Three relaxed curled fingers, tucked behind the pinch. -->
+<path fill="#ad6945" d="M169 134Q174 130 178 135L181 141Q183 144 180 146Q177 147 174 143L170 141Z"/>
+<path fill="#b97750" d="M165 136Q170 133 174 139L177 144Q178 147 175 148Q172 148 169 144L165 142Z"/>
+<path fill="#ad6945" d="M161 138Q165 136 169 142L171 146Q172 149 169 150Q166 150 163 146L160 143Z"/>
+<!-- Tapered rolled paper, with seam and flecks at the open end. -->
+<path fill="#d9be87" d="M115 109Q132 111 151 117L156 120 153 126Q132 118 115 113Z"/>
+<path fill="#f0dca8" stroke="none" d="M117 110Q135 112 152 119L151 121Q132 115 117 112Z"/>
+<path fill="none" stroke="#9a784d" stroke-width="0.8" d="M126 112L130 117M136 114L140 121M146 117L150 124"/>
+<path fill="#536337" d="M152 119Q158 119 158 123L153 126 151 124Z"/>
+<path fill="#a95736" stroke="#683c28" stroke-width="0.8" d="M156 120L159 122 156 125 153 123Z"/>
+<!-- Index above paper, thumb beneath, with visible contact. -->
+<path fill="#c58254" d="M173 138Q168 134 164 129L157 122Q154 119 151 120Q149 121 151 124L157 130 162 138Q166 143 170 144Z"/>
+<path fill="#ad6945" d="M166 144Q160 142 156 137L150 130Q148 127 150 125Q152 123 155 126L161 131Q164 130 167 135Z"/>
+<path fill="none" stroke="#75452e" stroke-width="1" d="M151 127L154 130M152 121L155 123"/>
 </g></svg>

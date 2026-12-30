@@ -173,20 +173,26 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     const float artW=240.0f*scale, artX=std::round((r.getWidth()-artW)*0.5f), artY=std::round(floorY-artH+3.0f);
     g.saveState();
     g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
-    // Opaque stage behind the complete character; the background must not
-    // show through its face, clothes or hand.
-    g.setColour(juce::Colour(0xff171a1f));
-    g.fillRoundedRectangle(15.0f,3.0f,213.0f,177.0f,9.0f);
     if (mascot.isValid()) g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
-    // The compact hand artwork is already sized to the face. Translate only:
-    // the fingers stay below/right of the mouth throughout the gesture.
+    // Shoulder stays fixed at the lower right. The wrist follows the grip;
+    // only the paper mouthpiece touches the original lip contour at (115,111).
     if (hand.isValid()) {
-        g.saveState();
         const float down=1.0f-juce::jlimit(0.0f,1.0f,approach);
-        const float dx=down*24.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi);
-        const float dy=down*29.0f;
-        // Scale about the mouthpiece so the small grip stays attached to it.
-        g.addTransform(juce::AffineTransform::scale(0.84f,0.84f,116.0f,111.0f).translated(dx,dy));
+        const float dx=down*27.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi);
+        const float dy=down*33.0f;
+        const juce::Point<float> wrist{174.0f+dx,148.0f+dy};
+        const juce::Point<float> shoulder{169.0f,176.0f};
+        // A tapered forearm connects the moving wrist to the fixed shoulder.
+        juce::Path arm;
+        arm.startNewSubPath(shoulder.x-11.0f,shoulder.y+6.0f);
+        arm.quadraticTo(shoulder.x-4.0f,shoulder.y-9.0f,wrist.x-7.0f,wrist.y-3.0f);
+        arm.lineTo(wrist.x+6.0f,wrist.y-1.0f);
+        arm.quadraticTo(shoulder.x+19.0f,shoulder.y-4.0f,shoulder.x+14.0f,shoulder.y+6.0f);
+        arm.closeSubPath();
+        g.setColour(juce::Colour(0xffad6945)); g.fillPath(arm);
+        g.setColour(juce::Colour(0xff171820)); g.strokePath(arm,juce::PathStrokeType(2.2f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        g.saveState();
+        g.addTransform(juce::AffineTransform::translation(dx,dy));
         g.drawImage(hand,{0.0f,0.0f,240.0f,180.0f});
         g.restoreState();
     }
