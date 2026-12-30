@@ -172,21 +172,18 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     g.saveState();
     g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
     if (mascot.isValid()) g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
-    // At full approach the cigarette's mouth end (113, 110) meets the lips.
-    // In rest position the whole hand is lower; its wrist extends below the stage.
+    // The compact hand artwork is already sized to the face. Translate only:
+    // the fingers stay below/right of the mouth throughout the gesture.
     if (hand.isValid()) {
         g.saveState();
-        const float lowered=1.0f-approach;
-        // Keep the wrist outside the face: move out to the right as it descends.
-        // The cigarette's left end (113, 110) meets the lips only at full approach.
-        const float lateral=lowered*lowered*25.0f;
-        g.addTransform(juce::AffineTransform::rotation(lowered*0.20f,160.0f,174.0f)
-                           .translated(lateral,lowered*58.0f));
+        const float down=1.0f-juce::jlimit(0.0f,1.0f,approach);
+        const float dx=down*24.0f + 5.0f*std::sin(down*juce::MathConstants<float>::pi);
+        const float dy=down*29.0f;
+        g.addTransform(juce::AffineTransform::translation(dx,dy));
         g.drawImage(hand,{0.0f,0.0f,240.0f,180.0f});
         g.restoreState();
     }
-    // No ember overlay: smoke is emitted from the lips only during the exhale.
-    for (const auto& p:puffs) if (p.life>0.0f) {
+    // Exhale particles originate at the lips; no separate glow overlay.    for (const auto& p:puffs) if (p.life>0.0f) {
         const float radius=p.radius*2.2f;
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xffe0e4e6).withAlpha(0.34f*p.life),p.x,p.y,
             juce::Colour(0xffc4cbd0).withAlpha(0.0f),p.x+radius,p.y,true));

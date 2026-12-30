@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180">
-<g stroke="#171820" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-<path fill="#ad6945" d="M142 180L145 148 157 123 151 112Q152 105 158 110L166 117 171 109Q176 106 180 111L176 126 168 151 172 180Z"/>
-<path fill="none" stroke="#00c853" stroke-width="5" d="M145 158L169 164"/>
-<path fill="#e6d0a2" d="M113 110L169 96 172 104 118 117Z"/>
-<path fill="#a95736" d="M169 96L177 95 179 102 172 104Z"/>
-<path fill="#ad6945" d="M150 115Q147 109 153 108L163 113 168 106Q172 103 175 108L170 119 163 124Z"/>
+<g stroke="#171820" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<!-- Forearm stays outside the face and enters from the lower right. -->
+<path fill="#ad6945" d="M181 180L173 153Q169 143 161 136L156 130Q153 126 157 123Q161 121 165 125L171 129 168 122Q167 118 171 117Q175 116 178 121L184 133Q188 143 192 153L205 180Z"/>
+<path fill="none" stroke="#00c853" stroke-width="5" d="M179 163L197 168"/>
+<!-- Only the narrow mouth end touches the lips. -->
+<path fill="#e6d0a2" d="M116 109L165 120 163 125 115 113Z"/>
+<path fill="#a95736" d="M165 120L170 121 169 126 163 125Z"/>
+<path fill="#ad6945" d="M158 130Q153 128 154 125Q155 122 159 124L165 126 168 122Q171 119 174 122L170 130 164 134Z"/>
 </g></svg>
