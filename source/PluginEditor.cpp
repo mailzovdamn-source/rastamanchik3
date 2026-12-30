@@ -120,30 +120,8 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
         juce::Image image;
         if (auto svg=juce::Drawable::createFromImageData(data,bytes)) {
             image=juce::Image(juce::Image::ARGB,480,360,true);
-            juce::Graphics g(image); svg->drawWithin(g,{0,0,480,360},juce::RectanglePlacement::centred,1.0f);
-        }
-        // Keep the outside transparent for compositing, but fill enclosed
-        // transparent holes and make the artwork itself fully opaque.
-        if (!image.isValid()) return image;
-        const int w=image.getWidth(), h=image.getHeight();
-        std::vector<unsigned char> outside(static_cast<size_t>(w*h),0);
-        std::vector<int> queue; queue.reserve(static_cast<size_t>(w*h));
-        auto add=[&](int x,int y) {
-            if (x<0 || y<0 || x>=w || y>=h) return;
-            const int n=y*w+x;
-            if (outside[static_cast<size_t>(n)] || image.getPixelAt(x,y).getAlpha()>24) return;
-            outside[static_cast<size_t>(n)]=1; queue.push_back(n);
-        };
-        for (int x=0;x<w;++x) { add(x,0); add(x,h-1); }
-        for (int y=0;y<h;++y) { add(0,y); add(w-1,y); }
-        for (size_t i=0;i<queue.size();++i) {
-            const int n=queue[i], x=n%w, y=n/w;
-            add(x-1,y); add(x+1,y); add(x,y-1); add(x,y+1);
-        }
-        for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
-            const auto c=image.getPixelAt(x,y);
-            if (outside[static_cast<size_t>(y*w+x)]) continue;
-            image.setPixelAt(x,y,c.getAlpha()==0 ? juce::Colour(0xff171820) : c.withAlpha(1.0f));
+            juce::Graphics g(image);
+            svg->drawWithin(g,{0,0,480,360},juce::RectanglePlacement::centred,1.0f);
         }
         return image;
     };
@@ -194,6 +172,10 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
     const float artW=240.0f*scale, artX=std::round((r.getWidth()-artW)*0.5f), artY=std::round(floorY-artH+3.0f);
     g.saveState();
     g.addTransform(juce::AffineTransform::scale(scale).translated(artX,artY));
+    // Opaque stage behind the complete character; the background must not
+    // show through its face, clothes or hand.
+    g.setColour(juce::Colour(0xff171a1f));
+    g.fillRoundedRectangle(15.0f,3.0f,213.0f,177.0f,9.0f);
     if (mascot.isValid()) g.drawImage(mascot,{0.0f,0.0f,240.0f,180.0f});
     // The compact hand artwork is already sized to the face. Translate only:
     // the fingers stay below/right of the mouth throughout the gesture.
@@ -206,7 +188,8 @@ void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g) {
         g.drawImage(hand,{0.0f,0.0f,240.0f,180.0f});
         g.restoreState();
     }
-    // Exhale particles originate at the lips; no separate glow overlay.    for (const auto& p:puffs) if (p.life>0.0f) {
+    // Exhale particles originate at the lips; no separate glow overlay.
+    for (const auto& p:puffs) if (p.life>0.0f) {
         const float radius=p.radius*2.2f;
         g.setGradientFill(juce::ColourGradient(juce::Colour(0xffe0e4e6).withAlpha(0.34f*p.life),p.x,p.y,
             juce::Colour(0xffc4cbd0).withAlpha(0.0f),p.x+radius,p.y,true));
