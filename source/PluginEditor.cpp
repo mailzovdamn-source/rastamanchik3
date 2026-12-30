@@ -156,10 +156,15 @@ RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : proc
     mascot=render(BinaryData::mascot_svg,BinaryData::mascot_svgSize);
     // Recolour only exposed skin. The hat, glasses, hair and clothing stay unchanged.
     auto sickSvg=juce::String::createStringFromData(BinaryData::mascot_svg,BinaryData::mascot_svgSize)
-        .replace("#ad6945","#a48670").replace("#c58254","#b49a82");
+        .replace("#ad6945","#827968").replace("#c58254","#938874");
     // Replace the smile with a strained, downturned mouth in the sick pose.
     sickSvg=sickSvg.replace("M100 81L95 98 106 99M91 112Q106 120 119 108",
-                           "M100 81L95 98 106 99M93 117Q105 108 118 115");
+                           "M100 81L95 98 106 99M94 118Q104 106 118 116");
+    // Add muted under-eye shadows and a crease around the mouth only in the sick pose.
+    sickSvg=sickSvg.replace("</svg>",
+        "<g fill=\"#625d56\" opacity=\"0.55\"><path d=\"M72 91 Q83 98 94 91 Q83 103 73 95Z\"/>"
+        "<path d=\"M110 91 Q122 96 133 89 Q126 100 112 95Z\"/></g>"
+        "<path d=\"M91 121 Q104 126 119 120\" fill=\"none\" stroke=\"#66554e\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>");
     const auto sickBytes=sickSvg.toRawUTF8();
     unwellMascot=render(sickBytes,static_cast<size_t>(sickSvg.getNumBytesAsUTF8()));
     sun=asset("bg_rasta2.jpg"); badge=asset("badge_advisory.jpg");
