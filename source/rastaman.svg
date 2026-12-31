@@ -1,11 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 260">
-<defs><linearGradient id="skin" x2="0" y2="1"><stop stop-color="#75452e"/><stop offset="1" stop-color="#40271f"/></linearGradient><linearGradient id="dread" x2="1" y2="1"><stop stop-color="#11170e"/><stop offset=".55" stop-color="#304020"/><stop offset="1" stop-color="#10130c"/></linearGradient></defs>
-<!-- Original stylized roots character, intentionally non-photorealistic -->
-<path fill="#d5a539" d="M18 248q12-69 45-82h93q34 15 46 82z"/><path fill="#294b31" d="M54 184q56 20 110 0l11 64H44z"/>
-<path fill="url(#dread)" stroke="#11140c" stroke-width="4" d="M66 103C41 89 53 53 77 48 69 20 95 11 109 33c11-30 43-20 41 8 30-7 43 23 25 43 20 26 5 64-12 73l-9-33H72l-9 33c-25-10-28-39-15-57z"/>
-<path fill="url(#skin)" stroke="#291a15" stroke-width="3" d="M68 73q42-27 84 0l-5 64q-6 34-37 40-30-5-37-40z"/>
-<path fill="none" stroke="#11140c" stroke-width="11" stroke-linecap="round" d="M68 68q-19 48-5 103M82 57q-15 69 2 110M102 49q-8 71 3 121M124 48q8 66 1 124M146 58q18 58 2 106M163 70q26 44 8 89"/>
-<path fill="none" stroke="#2b2118" stroke-width="5" stroke-linecap="round" d="M82 100h20m28 0h19"/><path fill="#e6b83f" d="M92 101h9v5h-9zm32 0h9v5h-9z"/><path fill="none" stroke="#3a211b" stroke-width="4" stroke-linecap="round" d="M103 133q13 9 26 0"/>
-<path fill="#c68c55" d="M109 141q10-2 17 2l-5 7h-13z"/><path fill="#8b5929" d="M119 145l32 4-2 4-32-3z"/><path fill="#eadfc0" d="M150 148l17 2-1 3-16-1z"/><path fill="#97a969" d="M168 147q9-8 8-14 8 10-1 17z"/><path fill="#f2bd46" d="M174 131q-5-7 1-12 9 8 2 15z"/>
-<path fill="#b94e3d" d="M72 177q39 16 77 0l14 23q-53 19-105 0z"/><path fill="#e6b83f" d="M85 183l10 3-3 10-10-3zm43 2 10-3 3 10-10 3z"/>
+<defs>
+ <linearGradient id="skin" x2="0" y2="1"><stop stop-color="#dba66d"/><stop offset="1" stop-color="#9b603c"/></linearGradient>
+ <linearGradient id="shirt" x2="0" y2="1"><stop stop-color="#e6b83f"/><stop offset="1" stop-color="#b94e3d"/></linearGradient>
+ <linearGradient id="loc" x2="1" y2="1"><stop stop-color="#603522"/><stop offset=".55" stop-color="#38251d"/><stop offset="1" stop-color="#1f1915"/></linearGradient>
+ <linearGradient id="hat" x2="0" y2="1"><stop stop-color="#4d7a3d"/><stop offset="1" stop-color="#23462e"/></linearGradient>
+</defs>
+<!-- Relaxed human roots character, hand holding a small smoking roll near the mouth -->
+<path fill="#d5a539" stroke="#171713" stroke-width="4" stroke-linejoin="round" d="M28 247q4-43 30-58l42-9 39 6q35 12 51 61z"/>
+<path fill="#294b31" d="M65 190q42 13 83 0l13 57H48z"/>
+<!-- head and neck -->
+<path fill="url(#skin)" stroke="#291a15" stroke-width="4" stroke-linejoin="round" d="M81 142h55l6 35q-21 21-48 0z"/>
+<path fill="url(#skin)" stroke="#291a15" stroke-width="4" d="M76 76q13-37 53-34 41 3 47 43l-7 56q-8 31-45 35-37-5-47-35z"/>
+<!-- dread cap -->
+<path fill="url(#loc)" stroke="#171713" stroke-width="4" stroke-linejoin="round" d="M70 90Q63 43 105 35q44-12 72 29l-2 44q-12-25-29-40-28 17-76 22z"/>
+<!-- locs framing face -->
+<g fill="none" stroke="url(#loc)" stroke-width="12" stroke-linecap="round">
+ <path d="M73 72q-20 30-7 68t-7 46"/><path d="M88 54q-15 34-8 72t-4 45"/>
+ <path d="M111 42q-11 35-4 70t-3 52"/><path d="M135 42q5 36 0 72t6 52"/>
+ <path d="M157 54q18 29 8 58t10 49"/><path d="M172 77q25 28 13 57t10 31"/>
+</g>
+<g fill="none" stroke="#9b6040" stroke-width="2.2" opacity=".8">
+ <path d="M70 92q-8 20-2 35M84 68q-7 25-4 40M109 55q-5 20-2 35M140 54q5 20 1 37M162 70q9 17 5 31M181 94q9 16 3 28"/>
+</g>
+<!-- eyes, brows, nose and grin -->
+<path fill="none" stroke="#291a15" stroke-width="5" stroke-linecap="round" d="M91 105q10-7 20 0m25 0q11-7 21 0"/>
+<path fill="#eee6ce" stroke="#291a15" stroke-width="2.5" d="M91 111q11-8 21 0l-2 12q-10 7-17-1zM137 111q10-8 20 0l-2 12q-10 7-17-1z"/>
+<path fill="#291a15" d="M101 112h7v9h-7zm46 0h7v9h-7z"/>
+<path fill="none" stroke="#75452e" stroke-width="4" stroke-linecap="round" d="M126 115q-3 13 3 15"/>
+<path fill="#291a15" stroke="#291a15" stroke-width="3" stroke-linejoin="round" d="M112 143q20-8 38 0-7 15-20 15-13-1-18-15z"/>
+<path fill="#eee6ce" d="M116 144q15-5 29 0l-4 5h-21z"/>
+<!-- relaxed arm crossing toward the mouth -->
+<path fill="url(#skin)" stroke="#291a15" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M71 196q-15-7-21-23l-15-28q-7-12 4-17 10-3 15 9l13 22q9 9 25 9"/>
+<path fill="url(#skin)" stroke="#291a15" stroke-width="4" stroke-linejoin="round" d="M48 143q-4-10-13-9-7 1-8 8l-3-5q-4-7-10-4-6 4-2 11-8-4-11 2-3 7 5 12l23 13q10 4 18-4z"/>
+<!-- small rolled smoke held at lips -->
+<g transform="rotate(-10 61 132)">
+ <path fill="#eadfc0" stroke="#291a15" stroke-width="3" stroke-linejoin="round" d="M39 131l34-3 3 9-35 4z"/>
+ <path fill="#8b5929" d="M70 128l7-1 3 9-7 1z"/><path fill="#f2bd46" d="M77 128q7-4 8 3-2 6-6 5z"/>
+</g>
+<!-- smoke curls -->
+<path fill="none" stroke="#d8d2c3" stroke-width="7" stroke-linecap="round" d="M82 126q12-9 2-18t4-19q13-8 7-18"/>
+<path fill="none" stroke="#99978d" stroke-width="2" stroke-linecap="round" d="M82 126q12-9 2-18t4-19"/>
+<!-- shirt collar and reggae accent -->
+<path fill="url(#shirt)" stroke="#171713" stroke-width="4" stroke-linejoin="round" d="M60 188l27-12 23 16 24-16 29 13-8 23q-45 16-91 0z"/>
+<path fill="#294b31" d="M87 179l23 13-14 13-18-17zm47 0-24 13 14 13 19-17z"/>
 </svg>
