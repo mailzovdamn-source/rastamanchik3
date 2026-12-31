@@ -175,7 +175,13 @@ void RastamanchikAudioProcessorEditor::Knob::resized() {
     const int h = size + (valueVisible ? 19 : 4);
     slider.setBounds((getWidth() - (size+8))/2,17,size+8,h);
 }
-RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : processor(p) {
+RastamanchikAudioProcessorEditor::Hud::Hud(RastamanchikAudioProcessor& p) : processor(p)
+{
+    if (auto svg=juce::Drawable::createFromImageData(BinaryData::rastaman_svg,BinaryData::rastaman_svgSize)) {
+        character=juce::Image(juce::Image::ARGB,440,520,true);
+        juce::Graphics imageGraphics(character);
+        svg->drawWithin(imageGraphics,{0,0,440,520},juce::RectanglePlacement::centred,1.0f);
+    }
     badge=asset("badge_advisory.jpg");
     lastRelease=processor.getReleaseSerial();
     startTimerHz(45);
@@ -210,77 +216,34 @@ void RastamanchikAudioProcessorEditor::Hud::timerCallback() {
 }
 void RastamanchikAudioProcessorEditor::Hud::paint(juce::Graphics& g)
 {
-    const auto bounds=getLocalBounds().toFloat();
-    if (bounds.isEmpty()) return;
-    g.saveState();
-    juce::Path clip; clip.addRoundedRectangle(bounds.reduced(1),8); g.reduceClipRegion(clip);
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff27312c),0,0,juce::Colour(0xff101719),0,bounds.getBottom(),false));
-    g.fillRect(bounds);
-    // Fine etched display grid.
-    g.setColour(juce::Colour(0xffb5a575).withAlpha(0.07f));
-    for (int x=8;x<getWidth();x+=10) g.drawVerticalLine(x,0,bounds.getBottom());
-    for (int y=8;y<getHeight();y+=10) g.drawHorizontalLine(y,0,bounds.getRight());
-    const float scale=juce::jmin(bounds.getWidth()/240.0f,bounds.getHeight()/180.0f);
-    g.addTransform(juce::AffineTransform::scale(scale).translated((bounds.getWidth()-240*scale)*0.5f,(bounds.getHeight()-180*scale)*0.5f));
-    // Warm studio lamp behind the portrait, not a solid backdrop.
-    g.setGradientFill(juce::ColourGradient(gold.withAlpha(0.17f),105,82,juce::Colours::transparentBlack,208,82,true));
-    g.fillEllipse(0,0,210,170);
-    g.saveState();
-    g.addTransform(juce::AffineTransform::rotation(std::sin(phase*0.7f)*0.022f*approach,105,147));
-    auto shape=[&](juce::Path& p,juce::Colour top,juce::Colour bottom,float y1,float y2) {
-        g.setGradientFill(juce::ColourGradient(top,85,y1,bottom,115,y2,false)); g.fillPath(p);
-        g.setColour(juce::Colour(0xff161817)); g.strokePath(p,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-    };
-    juce::Path body; body.startNewSubPath(16,180); body.quadraticTo(21,145,65,134); body.lineTo(134,132); body.quadraticTo(176,143,190,180); body.closeSubPath();
-    shape(body,juce::Colour(0xff39835a),juce::Colour(0xff123e31),132,180);
-    g.setColour(gold); g.drawLine(48,157,82,174,2); g.drawLine(82,174,149,153,2);
-    // Dreadlocks: layered tapered strands with directional highlights.
-    for (int i=0;i<13;++i) {
-        const float x=43.0f+static_cast<float>(i)*9.0f;
-        const float end=124.0f+static_cast<float>((i*17)%25);
-        juce::Path lock; lock.startNewSubPath(x,48); lock.cubicTo(x-14,75,x+9,105,x-3,end);
-        g.setColour(juce::Colour(0xff201a17)); g.strokePath(lock,juce::PathStrokeType(10,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-        g.setColour(juce::Colour(i%3==0 ? 0xff67503b : 0xff49392e)); g.strokePath(lock,juce::PathStrokeType(6,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+    const auto bounds=getLocalBounds().toFloat(); if(bounds.isEmpty()) return;
+    g.saveState(); juce::Path clip; clip.addRoundedRectangle(bounds.reduced(1),8); g.reduceClipRegion(clip);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff25302a),0,0,juce::Colour(0xff101719),0,bounds.getBottom(),false)); g.fillRect(bounds);
+    g.setColour(juce::Colour(0xffb5a575).withAlpha(0.05f));
+    for(int x=8;x<getWidth();x+=12) g.drawVerticalLine(x,0,bounds.getBottom());
+    const float scale=juce::jmin(bounds.getWidth()/220.0f,bounds.getHeight()/260.0f);
+    const float x=(bounds.getWidth()-220*scale)*0.5f;
+    const float y=bounds.getBottom()-260*scale;
+    if(character.isValid()) {
+        g.setOpacity(1.0f);
+        g.drawImageWithin(character,static_cast<int>(x),static_cast<int>(y),static_cast<int>(220*scale),static_cast<int>(260*scale),juce::RectanglePlacement::centred);
     }
-    juce::Path face; face.startNewSubPath(63,53); face.cubicTo(78,38,126,40,143,57); face.cubicTo(144,89,137,123,105,137); face.cubicTo(76,132,66,109,63,53); face.closeSubPath();
-    shape(face,juce::Colour(0xffc28b60).interpolatedWith(juce::Colour(0xff948977),pallor),juce::Colour(0xff80553c).interpolatedWith(juce::Colour(0xff746b60),pallor),48,139);
-    juce::Path nose; nose.startNewSubPath(103,79); nose.quadraticTo(98,93,94,100); nose.quadraticTo(102,105,110,100);
-    g.setColour(juce::Colour(0xff533c30)); g.strokePath(nose,juce::PathStrokeType(2,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-    juce::Path mouth; mouth.startNewSubPath(92,115); mouth.quadraticTo(105,120-pallor*11,119,111+pallor*5);
-    g.strokePath(mouth,juce::PathStrokeType(2.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-    // Knitted cap with a rolled brim and ribbing.
-    juce::Path cap; cap.startNewSubPath(40,50); cap.cubicTo(37,17,61,5,94,4); cap.cubicTo(128,2,150,20,154,47); cap.closeSubPath();
-    shape(cap,red.brighter(0.15f),red.darker(0.5f),5,53);
-    g.setColour(green); juce::Path band; band.startNewSubPath(41,35); band.quadraticTo(93,13,151,33); band.lineTo(154,43); band.quadraticTo(96,26,40,47); band.closeSubPath(); g.fillPath(band);
-    g.setColour(gold); juce::Path brim; brim.startNewSubPath(40,46); brim.quadraticTo(95,26,155,43); brim.lineTo(157,55); brim.quadraticTo(100,39,42,60); brim.closeSubPath(); g.fillPath(brim);
-    g.setColour(juce::Colour(0xff654b29).withAlpha(0.5f));
-    for (int i=0;i<25;++i) { float x=45+static_cast<float>(i)*4.2f; float y=45.0f-6.0f*std::sin((x-40)*0.026f); g.drawLine(x,y,x+1,y+7,0.7f); }
-    // Dark lenses with live reflections.
-    for (int i=0;i<2;++i) {
-        const float x=65.0f+static_cast<float>(i)*45.0f;
-        auto lens=juce::Rectangle<float>(x,68,36,20);
-        g.setColour(juce::Colour(0xff161a1a)); g.fillRoundedRectangle(lens.expanded(2),5);
-        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff40504a),x,68,juce::Colour(0xff14191a),x,88,false)); g.fillRoundedRectangle(lens,4);
-        g.saveState(); g.reduceClipRegion(lens.toNearestInt());
-        juce::Path wave; for (int j=0;j<36;++j) { float xx=x+static_cast<float>(j); float yy=79+approach*4*std::sin(j*0.35f+phase); if(j==0) wave.startNewSubPath(xx,yy); else wave.lineTo(xx,yy); }
-        g.setColour(gold.withAlpha(0.25f+approach*0.55f)); g.strokePath(wave,juce::PathStrokeType(1)); g.restoreState();
+    // Ember is placed over the joint tip already drawn in the human SVG.
+    const float emberX=x+78.0f*scale, emberY=y+154.0f*scale;
+    const float glow=2.0f+approach*5.0f;
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xffff7d2c).withAlpha(0.18f+approach*0.58f),emberX,emberY,
+                                           juce::Colours::transparentBlack,emberX+glow,emberY,true));
+    g.fillEllipse(emberX-glow,emberY-glow,glow*2,glow*2);
+    // Exhale smoke starts at the mouth/joint; particles remain independent of the hat.
+    for(const auto& p:puffs) if(p.life>0.0f) {
+        const float radius=p.radius*2.0f;
+        const float px=x+p.x*scale, py=y+p.y*scale;
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xffe5dfcd).withAlpha(0.24f*p.life),px,py,
+                                               juce::Colours::transparentBlack,px+radius,py,true));
+        g.fillEllipse(px-radius,py-radius,radius*2,radius*2);
     }
-    // Mouthpiece is fixed to the lip; the ember sits at the outer end.
-    juce::Path roll; roll.startNewSubPath(111,114); roll.lineTo(138,109); roll.lineTo(140,114); roll.lineTo(112,117); roll.closeSubPath();
-    shape(roll,juce::Colour(0xffe4cd99),juce::Colour(0xff9e8053),109,118);
-    g.setColour(juce::Colour(0xff94754c)); g.drawLine(123,112,125,115,0.8f); g.drawLine(131,110,133,114,0.8f);
-    const float glow=4+approach*6;
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xffff8b32).withAlpha(0.28f+approach*0.65f),139,111,juce::Colours::transparentBlack,139+glow,111,true));
-    g.fillEllipse(139-glow,111-glow,glow*2,glow*2);
-    // Layered translucent smoke ribbons from the ember.
-    for (int i=0;i<4;++i) {
-        juce::Path smoke; smoke.startNewSubPath(140,110);
-        for (int j=1;j<=36;++j) { float t=static_cast<float>(j)/36; float xx=140+t*18*std::sin(t*5+phase*0.6f+i*0.7f); smoke.lineTo(xx,110-t*76); }
-        g.setColour(juce::Colour(0xffd9d9c9).withAlpha(0.035f+approach*0.025f));
-        g.strokePath(smoke,juce::PathStrokeType(1.5f+static_cast<float>(i)*1.4f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-    }
-    g.restoreState(); g.restoreState();
-    g.setColour(gold.withAlpha(0.5f)); g.drawRoundedRectangle(bounds.reduced(1),8,1);
+    if(badge.isValid()) imageIn(g,badge,{bounds.getRight()-54,5,48,22},0.9f);
+    g.restoreState(); g.setColour(gold.withAlpha(0.48f)); g.drawRoundedRectangle(bounds.reduced(1),8,1);
 }
 RastamanchikAudioProcessorEditor::RastamanchikAudioProcessorEditor(RastamanchikAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p), hud(p),

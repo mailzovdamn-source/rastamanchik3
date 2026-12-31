@@ -29,17 +29,18 @@
 <path fill="none" stroke="#75452e" stroke-width="4" stroke-linecap="round" d="M126 115q-3 13 3 15"/>
 <path fill="#291a15" stroke="#291a15" stroke-width="3" stroke-linejoin="round" d="M112 143q20-8 38 0-7 15-20 15-13-1-18-15z"/>
 <path fill="#eee6ce" d="M116 144q15-5 29 0l-4 5h-21z"/>
-<!-- relaxed arm crossing toward the mouth -->
-<path fill="url(#skin)" stroke="#291a15" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M71 196q-15-7-21-23l-15-28q-7-12 4-17 10-3 15 9l13 22q9 9 25 9"/>
-<path fill="url(#skin)" stroke="#291a15" stroke-width="4" stroke-linejoin="round" d="M48 143q-4-10-13-9-7 1-8 8l-3-5q-4-7-10-4-6 4-2 11-8-4-11 2-3 7 5 12l23 13q10 4 18-4z"/>
-<!-- small rolled smoke held at lips -->
-<g transform="rotate(-10 61 132)">
- <path fill="#eadfc0" stroke="#291a15" stroke-width="3" stroke-linejoin="round" d="M39 131l34-3 3 9-35 4z"/>
- <path fill="#8b5929" d="M70 128l7-1 3 9-7 1z"/><path fill="#f2bd46" d="M77 128q7-4 8 3-2 6-6 5z"/>
-</g>
-<!-- smoke curls -->
-<path fill="none" stroke="#d8d2c3" stroke-width="7" stroke-linecap="round" d="M82 126q12-9 2-18t4-19q13-8 7-18"/>
-<path fill="none" stroke="#99978d" stroke-width="2" stroke-linecap="round" d="M82 126q12-9 2-18t4-19"/>
+<!-- Bent arm at the left of the torso, with a relaxed two-finger grip. -->
+<path fill="url(#skin)" stroke="#291a15" stroke-width="5" stroke-linejoin="round" d="M72 197 Q54 187 49 171 L54 153 62 150 69 157 Q68 173 84 184Z"/>
+<!-- Paper mouthpiece touches the left lip at (114,145). -->
+<path fill="#dfc99d" stroke="#291a15" stroke-width="2.4" stroke-linejoin="round" d="M114 143 Q99 144 80 149 L78 155 Q97 151 114 147Z"/>
+<path fill="none" stroke="#9d8057" stroke-width="1.2" d="M98 145l2 5m-12-3 2 5"/>
+<path fill="#71814b" stroke="#493322" stroke-width="1.6" d="M81 149q-5-1-6 3l3 5 5-2z"/>
+<path fill="#bd6e36" d="M76 151l3 1 1 4-3 1z"/>
+<!-- Palm and curled fingers below the roll. -->
+<path fill="url(#skin)" stroke="#291a15" stroke-width="3" stroke-linejoin="round" d="M53 159 Q50 151 56 146 L67 142 Q72 143 76 151 L82 158 Q83 165 77 168 L65 167Z"/>
+<path fill="url(#skin)" stroke="#291a15" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M65 151 Q66 143 72 139 Q76 136 80 139 L86 146 84 150 79 149 75 145 72 153Z"/>
+<path fill="url(#skin)" stroke="#291a15" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M73 160 Q72 155 77 151 L86 148 Q90 147 91 150 Q91 153 87 154 L81 158 79 163Z"/>
+<path fill="none" stroke="#75452e" stroke-width="1.8" stroke-linecap="round" d="M57 155q4 0 8 5m-5-9q4 0 8 5"/>
 <!-- shirt collar and reggae accent -->
 <path fill="url(#shirt)" stroke="#171713" stroke-width="4" stroke-linejoin="round" d="M60 188l27-12 23 16 24-16 29 13-8 23q-45 16-91 0z"/>
 <path fill="#294b31" d="M87 179l23 13-14 13-18-17zm47 0-24 13 14 13 19-17z"/>
